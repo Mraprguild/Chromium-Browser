@@ -5,18 +5,21 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 ## Features
 
 - Embedded GeckoView engine with native Android address bar, navigation controls and menus
-- 30 color theme templates with visual swatches: Crimson, Ruby, Rose, Coral, Amber, Sunset, Gold, Lime, Forest, Emerald, Mint, Teal, Ocean, Cyan, Sky, Azure, Indigo, Violet, Amethyst, Purple, Fuchsia, Magenta, Berry, Slate, Graphite, Silver, Chocolate, Copper, Arctic and Neon
+- 30 selectable browser interface templates with branded visual previews: Crimson, Ruby, Rose, Coral, Amber, Sunset, Gold, Lime, Forest, Emerald, Mint, Teal, Ocean, Cyan, Sky, Azure, Indigo, Violet, Amethyst, Purple, Fuchsia, Magenta, Berry, Slate, Graphite, Silver, Chocolate, Copper, Arctic and Neon
 - Light or dark appearance automatically follows Android system appearance
 - Native browser toolbar with a branded address bar, compact navigation bar, and visual browser tools grid; the extra shortcuts strip and duplicate bottom menu have been removed
 - Grouped detailed settings for browser behavior, privacy, appearance, Android permissions and downloads
-- Search engine selection: Google, DuckDuckGo, Bing and Brave Search
+- Search engine selection: Google, DuckDuckGo, Bing, Brave Search and Gemini AI with real-time Google Search grounding and streaming answers
 - Home page setting, bookmarks, share, back, forward, home, refresh and search/address navigation
 - Desktop site setting with mobile/desktop user-agent and viewport modes; changes reload the current page
 - Private GeckoView sessions; private session data is not saved as normal browsing storage. Websites and network providers can still see the connection
 - GeckoView tracking protection toggle for ads and known trackers
 - Browser-only DNS-over-HTTPS selection with Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS, CleanBrowsing, Android System DNS and custom HTTPS DoH
 - First-run permission setup requests location, camera, microphone and (Android 13+) notifications; site access remains separately user-approved
-- Download history with in-app image, audio and video previews; files use Android Download Manager without broad storage access
+- Download history with progress, open timestamps and in-app image, audio, video and PDF previews; files are saved by Android Download Manager into `Download/Mraprguild Browser/` without broad storage access
+- Advanced music preview controls: playback seek, 10-second rewind, 30-second forward, repeat, playback speed and volume
+- Custom toolbar background image picker, plus original crimson artwork bundled with the app and selectable as a template
+- Optional Gemini API key stored encrypted with Android Keystore; AI Search streams progress and answer text, and can include live Google Search citations
 - Supported web audio background playback with Android media notification and lock-screen controls where the website permits it
 - Browsing data clearing through GeckoView storage controls
 - Checks the public GitHub Releases API for newer versions and shows an in-app update notice, requests Android's install-from-this-app permission when needed, downloads the matching APK, then opens the Android installer for confirmation
@@ -27,7 +30,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.15 release includes separate ARM64 and ARMv7 debug APKs, in-app APK download and Android installer handoff, transparent address and navigation controls, automatic Android system appearance, browser DNS-over-HTTPS selection, and the animated native settings interface. VPN features are not included. Choose the APK that matches the phone's processor architecture.
+The public v1.3.16 release includes separate ARM64 and ARMv7 debug APKs. It adds Gemini live web search, media/PDF downloads previews, faster native transfer handling, a dedicated browser download folder and centered download toolbar shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -45,7 +48,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.15`
+- Version: `1.3.16`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
@@ -55,4 +58,4 @@ gradle --no-daemon assembleDebug
 
 The app does not ask for location, camera, microphone or notification permission at install. Android permissions are requested when a site requests a supported capability or the user asks to enable notifications. Site requests require HTTPS and a browser confirmation. You can review Android-level permission state in browser settings and change permissions in Android settings.
 
-Private browsing is a reduced-persistence session, not an anonymity service. The DNS provider selection changes lookups inside GeckoView only; it does not change Android or other apps and is not a VPN. VPN features are not included in this browser. The debug APK produced by GitHub Actions is debug-signed for testing. Configure a private release signing key before distributing a production release.
+Private browsing is a reduced-persistence session, not an anonymity service. The DNS provider selection changes lookups inside GeckoView only; it does not change Android or other apps and is not a VPN. VPN features are not included in this browser. Gemini AI Search needs the user’s own Google AI Studio API key. The key is encrypted on-device and Google may apply quotas or charges. Browser downloads use Android Download Manager, so real speed depends on the connection and file host. The debug APK produced by GitHub Actions is debug-signed for testing. Configure a private release signing key before distributing a production release.

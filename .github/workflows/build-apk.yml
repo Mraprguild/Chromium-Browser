@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-15:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.15'
+  release-v1-3-16:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.16'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.15 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.15 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.16 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.16 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.15 release-apks/*.apk \
+            gh release create v1.3.16 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.15" \
-              --notes "Adds background media controls, in-app download history with image/audio/video previews, 30 visual theme templates and custom browser DNS-over-HTTPS. Keeps selectable browser DNS providers and the full-height animated settings screen. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.16" \
+              --notes "Adds Gemini live web search with streaming progress and encrypted local API-key storage, 30 browser interface templates, selectable custom toolbar backgrounds plus original bundled artwork, in-app advanced music controls, PDF/image/audio/video previews, native Android Download Manager transfers saved in Download/Mraprguild Browser (speed depends on network and file host), and a centered downloads toolbar shortcut. Android 8.0 or newer. Gemini search requires the user’s Google AI Studio API key and is subject to Google quotas or charges. This is a debug-signed build."
           fi
