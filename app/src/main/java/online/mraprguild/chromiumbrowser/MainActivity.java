@@ -6,6 +6,9 @@ import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.app.Dialog;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -61,7 +64,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.12";
+    private static final String APP_VERSION="1.3.13";
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9"};
     private static final String[] DNS_SECONDARY={"Automatic","8.8.4.4","76.76.10.0","149.112.112.112","208.67.220.220","1.0.0.1","94.140.15.15","185.228.169.9"};
@@ -83,10 +86,13 @@ public class MainActivity extends Activity {
     private int themeIndex;
     private GeckoSession.PermissionDelegate.Callback pendingAndroidPermission;
     private String[] pendingPermissions;
+    private BroadcastReceiver updateDownloadReceiver;
+    private boolean updateReceiverRegistered, activityResumed;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        registerUpdateDownloadReceiver();
         privateMode=prefs.getBoolean("private_mode",false);
         darkMode=isSystemDarkMode();
         prefs.edit().remove("dark_mode").apply();
@@ -272,6 +278,92 @@ public class MainActivity extends Activity {
             }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
         },"browser-update-check").start();
     }
+    private void registerUpdateDownloadReceiver(){
+        updateDownloadReceiver=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){
+                if(!DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction()))return;
+                long completed=intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1L);
+                if(completed==prefs.getLong("update_download_id",-1L)&&activityResumed&&getPackageManager().canRequestPackageInstalls())handleUpdateDownload(completed);
+            }
+        };
+        IntentFilter filter=new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(updateDownloadReceiver,filter,Context.RECEIVER_EXPORTED);
+        else registerReceiver(updateDownloadReceiver,filter);
+        updateReceiverRegistered=true;
+    }
+
+    private void requestUpdateInstall(String version){
+        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+            prefs.edit().putBoolean("update_install_permission_pending",true).putString("update_install_version",version).apply();
+            try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}
+            catch(Exception e){prefs.edit().remove("update_install_permission_pending").remove("update_prompted_"+version).apply();Toast.makeText(this,"Open Android Settings and allow installs for Mraprguild Browser.",Toast.LENGTH_LONG).show();}
+            return;
+        }
+        enqueueUpdateDownload(version);
+    }
+
+    private void enqueueUpdateDownload(String version){
+        long previous=prefs.getLong("update_download_id",-1L);
+        if(previous!=-1L){
+            DownloadManager manager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
+            try( android.database.Cursor cursor=manager.query(new DownloadManager.Query().setFilterById(previous)) ){
+                if(cursor!=null&&cursor.moveToFirst()){
+                    int status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                    if(status==DownloadManager.STATUS_PENDING||status==DownloadManager.STATUS_RUNNING||status==DownloadManager.STATUS_PAUSED){
+                        Toast.makeText(this,"Browser update is already downloading.",Toast.LENGTH_SHORT).show();return;
+                    }
+                }
+            }catch(Exception ignored){}
+            prefs.edit().remove("update_download_id").apply();
+        }
+        boolean arm64=false;
+        for(String abi:Build.SUPPORTED_ABIS)if("arm64-v8a".equals(abi)){arm64=true;break;}
+        String apkName=arm64?"app-arm64-v8a-debug.apk":"app-armeabi-v7a-debug.apk";
+        String downloadUrl="https://github.com/Mraprguild/Chromium-Browser/releases/download/v"+version+"/"+apkName;
+        try{
+            DownloadManager.Request request=new DownloadManager.Request(Uri.parse(downloadUrl));
+            request.setTitle("Mraprguild Browser v"+version);
+            request.setDescription("Downloading browser update. Android will ask you to confirm installation.");
+            request.setMimeType("application/vnd.android.package-archive");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(false);
+            request.setDestinationInExternalFilesDir(this,android.os.Environment.DIRECTORY_DOWNLOADS,"MraprguildBrowser-v"+version+".apk");
+            long id=((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);
+            prefs.edit().putLong("update_download_id",id).putString("update_download_version",version).apply();
+            Toast.makeText(this,"Update download started. You can continue browsing.",Toast.LENGTH_LONG).show();
+        }catch(Exception e){Toast.makeText(this,"Could not start the update download.",Toast.LENGTH_LONG).show();}
+    }
+
+    private void handleUpdateDownload(long id){
+        DownloadManager manager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
+        try(android.database.Cursor cursor=manager.query(new DownloadManager.Query().setFilterById(id))){
+            if(cursor==null||!cursor.moveToFirst())return;
+            int status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if(status==DownloadManager.STATUS_FAILED){
+                int reason=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                prefs.edit().remove("update_download_id").apply();
+                Toast.makeText(this,"Update download failed (code "+reason+"). Try again from the release page.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            if(status!=DownloadManager.STATUS_SUCCESSFUL)return;
+        }catch(Exception e){return;}
+        Uri apkUri=manager.getUriForDownloadedFile(id);
+        if(apkUri==null){prefs.edit().remove("update_download_id").apply();Toast.makeText(this,"Downloaded update file is unavailable.",Toast.LENGTH_LONG).show();return;}
+        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls())return;
+        String version=prefs.getString("update_download_version","");
+        prefs.edit().remove("update_download_id").remove("update_install_permission_pending").apply();
+        try{
+            Intent install=new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(apkUri,"application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(install);
+        }catch(Exception e){
+            prefs.edit().putString("update_install_version",version).apply();
+            Toast.makeText(this,"Android could not open the installer. Open the completed APK from Downloads.",Toast.LENGTH_LONG).show();
+        }
+    }
+
     private boolean isNewerVersion(String candidate,String installed){
         try{String[] a=candidate.split("\\."),b=installed.split("\\.");int n=Math.max(a.length,b.length);for(int i=0;i<n;i++){int av=i<a.length?Integer.parseInt(a[i].replaceAll("[^0-9].*$","")):0;int bv=i<b.length?Integer.parseInt(b[i].replaceAll("[^0-9].*$","")):0;if(av>bv)return true;if(av<bv)return false;}}catch(Exception ignored){}return false;
     }
@@ -280,8 +372,8 @@ public class MainActivity extends Activity {
         TextView badge=new TextView(this);badge.setText("M   Mraprguild Browser  ·  v"+version);badge.setTextSize(15);badge.setTypeface(null,1);badge.setTextColor(ACCENTS[themeIndex]);badge.setPadding(dp(12),dp(10),dp(12),dp(10));badge.setBackground(roundBackground(darkMode?0xff302027:0xffffeeee,dp(14)));content.addView(badge);
         TextView summary=new TextView(this);summary.setText("A newer public version is available on GitHub.");summary.setTextSize(14);summary.setTextColor(darkMode?Color.WHITE:0xff202124);summary.setPadding(0,0,0,dp(8));content.addView(summary);
         if(!notes.isEmpty()){TextView heading=new TextView(this);heading.setText("WHAT'S NEW");heading.setTextSize(11);heading.setTypeface(null,1);heading.setTextColor(ACCENTS[themeIndex]);heading.setPadding(0,dp(12),0,dp(4));content.addView(heading);TextView detail=new TextView(this);detail.setText(notes);detail.setMaxLines(5);detail.setTextSize(12);detail.setTextColor(darkMode?0xffc4c8d0:0xff555b65);content.addView(detail);}
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Browser update available").setView(content).setPositiveButton("View update",(d,which)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Mraprguild/Chromium-Browser/releases/tag/v"+version)));}catch(Exception e){Toast.makeText(this,"Could not open the GitHub release",Toast.LENGTH_SHORT).show();}}).setNegativeButton("Later",null).create();
-        dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENTS[themeIndex]);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(darkMode?0xffc4c8d0:0xff555b65);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Browser update available").setView(content).setPositiveButton("Download & install",(d,which)->requestUpdateInstall(version)).setNegativeButton("Later",null).setNeutralButton("Release page",(d,which)->openExternal("https://github.com/Mraprguild/Chromium-Browser/releases/tag/v"+version)).create();
+        dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENTS[themeIndex]);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(darkMode?0xffc4c8d0:0xff555b65);dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(ACCENTS[themeIndex]);
         View surface=dialog.getWindow().getDecorView();surface.setAlpha(0f);surface.setScaleX(.94f);surface.setScaleY(.94f);surface.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(new DecelerateInterpolator()).start();
     }
     private GradientDrawable roundBackground(int color,int radius){GradientDrawable drawable=new GradientDrawable();drawable.setColor(color);drawable.setCornerRadius(radius);return drawable;}
@@ -376,7 +468,7 @@ public class MainActivity extends Activity {
     private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Could not open the link",Toast.LENGTH_SHORT).show();}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.12").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes with Android system-matched appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.13").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes with Android system-matched appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];
@@ -395,11 +487,24 @@ public class MainActivity extends Activity {
     private LinearLayout.LayoutParams weight(){return new LinearLayout.LayoutParams(0,dp(52),1);}
     private int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
 
+    @Override protected void onResume(){
+        super.onResume();activityResumed=true;
+        boolean canInstall=Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls();
+        if(prefs.getBoolean("update_install_permission_pending",false)){
+            String version=prefs.getString("update_install_version","");
+            prefs.edit().remove("update_install_permission_pending").apply();
+            if(canInstall){long id=prefs.getLong("update_download_id",-1L);if(id!=-1L)handleUpdateDownload(id);else if(!version.isEmpty())enqueueUpdateDownload(version);}
+            else{prefs.edit().remove("update_prompted_"+version).apply();Toast.makeText(this,"Allow installs for Mraprguild Browser in Android settings to continue.",Toast.LENGTH_LONG).show();}
+        }
+        if(canInstall){long id=prefs.getLong("update_download_id",-1L);if(id!=-1L)handleUpdateDownload(id);}
+    }
+    @Override protected void onPause(){activityResumed=false;super.onPause();}
+
     @Override public void onConfigurationChanged(Configuration configuration){
         super.onConfigurationChanged(configuration);boolean systemDark=(configuration.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         if(darkMode!=systemDark){darkMode=systemDark;applyTheme();refreshSettingsIfVisible();}
     }
     @Override public void onBackPressed(){if(canBack)session.goBack();else super.onBackPressed();}
     @Override public Object onRetainNonConfigurationInstance(){return privateMode?null:currentUrl();}
-    @Override protected void onDestroy(){if(pendingAndroidPermission!=null){pendingAndroidPermission.reject();pendingAndroidPermission=null;}if(session!=null){try{session.close();}catch(Exception ignored){}}if(runtime!=null)runtime.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){if(updateReceiverRegistered&&updateDownloadReceiver!=null){try{unregisterReceiver(updateDownloadReceiver);}catch(Exception ignored){}updateReceiverRegistered=false;}if(pendingAndroidPermission!=null){pendingAndroidPermission.reject();pendingAndroidPermission=null;}if(session!=null){try{session.close();}catch(Exception ignored){}}if(runtime!=null)runtime.shutdown();super.onDestroy();}
 }

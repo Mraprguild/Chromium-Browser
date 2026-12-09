@@ -18,7 +18,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Secure-origin prompts for website camera, microphone and location permissions, with Android runtime permission checks
 - Android notification permission status/request and downloads via Android Download Manager
 - Browsing data clearing through GeckoView storage controls
-- Checks the public GitHub Releases API for newer versions and shows an in-app update notice with release details and a link to the official APK downloads
+- Checks the public GitHub Releases API for newer versions and shows an in-app update notice, requests Android's install-from-this-app permission when needed, downloads the matching APK, then opens the Android installer for confirmation
 - Dedicated crimson Mraprguild Browser launcher logo with adaptive, round and density-specific icons
 - GitHub Actions debug workflow, producing separate ARM64 and ARMv7 APKs for phones
 
@@ -26,7 +26,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.12 release includes separate ARM64 and ARMv7 debug APKs, redesigned transparent address and navigation controls without boxed shadows, automatic Android system light/dark appearance, selectable browser DNS with DNS-over-HTTPS, and the full-height animated native settings interface. VPN features are not included. Choose the APK that matches the phone's processor architecture.
+The public v1.3.13 release includes separate ARM64 and ARMv7 debug APKs, in-app APK download and Android installer handoff, transparent address and navigation controls, automatic Android system appearance, browser DNS-over-HTTPS selection, and the animated native settings interface. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -44,7 +44,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.12`
+- Version: `1.3.13`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
