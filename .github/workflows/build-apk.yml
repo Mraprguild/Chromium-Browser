@@ -39,3 +39,24 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  release-v1-3-0:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish MRAPRGUILD Chromium Browser v1.3.0'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download ARM APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: mraprguild-chromium-browser-debug-apk
+          path: release-apks
+      - name: Publish public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.3.0 release-apks/*.apk \
+            --repo "${{ github.repository }}" \
+            --title "MRAPRGUILD Chromium Browser v1.3.0" \
+            --notes "Native Android browser powered by GeckoView. Includes 30 free themes, dark and light mode, private browsing, search engine selection, tracking protection and native browser controls. Android 8.0 or newer. Install the ARM64 APK on most current phones, or the ARMv7 APK on older 32-bit phones. This is a debug-signed build."
