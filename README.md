@@ -5,7 +5,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 ## Features
 
 - Embedded GeckoView engine with native Android address bar, navigation controls and menus
-- 30 free color themes: Crimson, Ruby, Rose, Coral, Amber, Sunset, Gold, Lime, Forest, Emerald, Mint, Teal, Ocean, Cyan, Sky, Azure, Indigo, Violet, Amethyst, Purple, Fuchsia, Magenta, Berry, Slate, Graphite, Silver, Chocolate, Copper, Arctic and Neon
+- 30 color theme templates with visual swatches: Crimson, Ruby, Rose, Coral, Amber, Sunset, Gold, Lime, Forest, Emerald, Mint, Teal, Ocean, Cyan, Sky, Azure, Indigo, Violet, Amethyst, Purple, Fuchsia, Magenta, Berry, Slate, Graphite, Silver, Chocolate, Copper, Arctic and Neon
 - Light or dark appearance automatically follows Android system appearance
 - Native browser toolbar with a branded address bar, compact navigation bar, and visual browser tools grid; the extra shortcuts strip and duplicate bottom menu have been removed
 - Grouped detailed settings for browser behavior, privacy, appearance, Android permissions and downloads
@@ -14,9 +14,10 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Desktop site setting with mobile/desktop user-agent and viewport modes; changes reload the current page
 - Private GeckoView sessions; private session data is not saved as normal browsing storage. Websites and network providers can still see the connection
 - GeckoView tracking protection toggle for ads and known trackers
-- Browser-only DNS-over-HTTPS provider selection; supported choices are Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS and CleanBrowsing, with Android System DNS available
+- Browser-only DNS-over-HTTPS selection with Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS, CleanBrowsing, Android System DNS and custom HTTPS DoH
 - First-run permission setup requests location, camera, microphone and (Android 13+) notifications; site access remains separately user-approved
-- Android notification permission status/request; downloads use Android Download Manager without broad storage access
+- Download history with in-app image, audio and video previews; files use Android Download Manager without broad storage access
+- Supported web audio background playback with Android media notification and lock-screen controls where the website permits it
 - Browsing data clearing through GeckoView storage controls
 - Checks the public GitHub Releases API for newer versions and shows an in-app update notice, requests Android's install-from-this-app permission when needed, downloads the matching APK, then opens the Android installer for confirmation
 - Dedicated crimson Mraprguild Browser launcher logo with adaptive, round and density-specific icons
@@ -26,7 +27,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.14 release includes separate ARM64 and ARMv7 debug APKs, in-app APK download and Android installer handoff, transparent address and navigation controls, automatic Android system appearance, browser DNS-over-HTTPS selection, and the animated native settings interface. VPN features are not included. Choose the APK that matches the phone's processor architecture.
+The public v1.3.15 release includes separate ARM64 and ARMv7 debug APKs, in-app APK download and Android installer handoff, transparent address and navigation controls, automatic Android system appearance, browser DNS-over-HTTPS selection, and the animated native settings interface. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -44,7 +45,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.14`
+- Version: `1.3.15`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
