@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-9:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.9'
+  release-v1-3-10:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.10'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.9 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.9 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.10 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.10 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.9 release-apks/*.apk \
+            gh release create v1.3.10 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.9" \
-              --notes "Rebuilds the settings screen as a full-height native Android interface with grouped cards, crimson theme styling, switches, browser navigation and entrance animations. Keeps the 30 themes, appearance selection and working browser controls. VPN features are not included. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.10" \
+              --notes "Adds selectable browser DNS providers with DNS-over-HTTPS, including Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS and CleanBrowsing. DNS can be returned to Android system default. Includes the full-height crimson settings interface and animations. DNS selection affects browser lookups only. Android 8.0 or newer. This is a debug-signed build."
           fi

@@ -58,7 +58,11 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.9";
+    private static final String APP_VERSION="1.3.10";
+    private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing"};
+    private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9"};
+    private static final String[] DNS_SECONDARY={"Automatic","8.8.4.4","76.76.10.0","149.112.112.112","208.67.220.220","1.0.0.1","94.140.15.15","185.228.169.9"};
+    private static final String[] DNS_DOH={"","https://dns.google/dns-query","https://freedns.controld.com/p0","https://dns.quad9.net/dns-query","https://dns.opendns.com/dns-query","https://cloudflare-dns.com/dns-query","https://dns.adguard-dns.com/dns-query","https://doh.cleanbrowsing.org/doh/security-filter/"};
     private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search"};
     private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
     private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
@@ -83,11 +87,40 @@ public class MainActivity extends Activity {
         privateMode=prefs.getBoolean("private_mode",false);
         darkMode=prefs.getBoolean("dark_mode",true);
         themeIndex=Math.max(0,Math.min(THEMES.length-1,prefs.getInt("theme_index",0)));
-        runtime=GeckoRuntime.create(this,new GeckoRuntimeSettings.Builder().build());
+        runtime=GeckoRuntime.create(this,buildRuntimeSettings());
         purgeRetiredTunnelData();
         buildInterface();
         openBrowserSession(null);
         new Handler(Looper.getMainLooper()).postDelayed(this::checkForUpdate,1800);
+    }
+
+    private int dnsProviderIndex(String name){for(int i=0;i<DNS_NAMES.length;i++)if(DNS_NAMES[i].equals(name))return i;return 0;}
+    private GeckoRuntimeSettings buildRuntimeSettings(){
+        int index=dnsProviderIndex(prefs.getString("dns_provider","System DNS"));
+        GeckoRuntimeSettings.Builder builder=new GeckoRuntimeSettings.Builder();
+        if(index==0)builder.trustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_OFF);
+        else builder.trustedRecursiveResolverUri(DNS_DOH[index]).trustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_ONLY);
+        return builder.build();
+    }
+    private void applyDnsProvider(String name){
+        if(runtime==null)return;int index=dnsProviderIndex(name);GeckoRuntimeSettings settings=runtime.getSettings();
+        if(index==0)settings.setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_OFF);
+        else settings.setTrustedRecursiveResolverUri(DNS_DOH[index]).setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_ONLY);
+        if(session!=null)session.loadUri(currentUrl());
+    }
+    private void showDnsProviderPicker(){
+        int selected=dnsProviderIndex(prefs.getString("dns_provider","System DNS"));
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(4),dp(16),dp(8));
+        TextView intro=new TextView(this);intro.setText("Choose a DNS provider for Mraprguild Browser. Provider lookups use DNS-over-HTTPS. This setting affects browser traffic only; Android and other apps keep their current DNS.");intro.setTextSize(13);intro.setTextColor(darkMode?0xffc4c8d0:0xff555b65);intro.setPadding(dp(4),dp(4),dp(4),dp(12));body.addView(intro);
+        ScrollView scroll=new ScrollView(this);LinearLayout options=new LinearLayout(this);options.setOrientation(LinearLayout.VERTICAL);scroll.addView(options);body.addView(scroll,new LinearLayout.LayoutParams(-1,dp(390)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("DNS provider").setView(body).setNegativeButton("Cancel",null).create();
+        for(int i=0;i<DNS_NAMES.length;i++){
+            final int index=i;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackground(roundBackground(darkMode?0xff20232a:Color.WHITE,dp(14)));
+            LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);TextView name=new TextView(this);name.setText(DNS_NAMES[i]+(i==selected?"   ✓":""));name.setTextSize(14);name.setTypeface(null,1);name.setTextColor(i==selected?ACCENTS[themeIndex]:(darkMode?Color.WHITE:0xff202124));copy.addView(name);
+            TextView ips=new TextView(this);ips.setText(i==0?"Use Android's automatic DNS":("Primary  "+DNS_PRIMARY[i]+"     Secondary  "+DNS_SECONDARY[i]));ips.setTextSize(11);ips.setTextColor(darkMode?0xffb5bbc6:0xff646b77);copy.addView(ips);row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));TextView check=new TextView(this);check.setText(i==selected?"●":"○");check.setTextSize(18);check.setTextColor(ACCENTS[themeIndex]);row.addView(check);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);options.addView(row,lp);row.setOnClickListener(v->{String choice=DNS_NAMES[index];prefs.edit().putString("dns_provider",choice).apply();applyDnsProvider(choice);dialog.dismiss();refreshSettingsIfVisible();Toast.makeText(this,choice.equals("System DNS")?"Using Android system DNS":"Browser DNS set to "+choice,Toast.LENGTH_SHORT).show();});
+        }
+        dialog.show();
     }
 
     private void buildInterface() {
@@ -265,7 +298,7 @@ public class MainActivity extends Activity {
         View separator=new View(this);separator.setBackgroundColor(darkMode?0xff41454e:0xffdfe2e8);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(dp(1),dp(28));sepLp.setMargins(dp(7),0,dp(12),0);header.addView(separator,sepLp);
         TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(24);brand.setTypeface(null,1);brand.setTextColor(accent);brand.setGravity(Gravity.CENTER);header.addView(brand,new LinearLayout.LayoutParams(dp(32),-2));
         TextView title=new TextView(this);title.setText("Settings");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(10);header.addView(title,titleLp);
-        TextView version=new TextView(this);version.setText("1.3.9");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
+        TextView version=new TextView(this);version.setText("1.3.10");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
         page.addView(header,new LinearLayout.LayoutParams(-1,dp(62)));
         android.widget.FrameLayout progressFrame=new android.widget.FrameLayout(this);progressFrame.setBackground(roundBackground(darkMode?0xff343841:0xffe1e4e9,dp(4)));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(4));progressLp.setMargins(dp(18),dp(10),dp(18),dp(8));page.addView(progressFrame,progressLp);View progressMark=new View(this);progressMark.setBackground(roundBackground(accent,dp(4)));android.widget.FrameLayout.LayoutParams markLp=new android.widget.FrameLayout.LayoutParams(0,-1,Gravity.LEFT);progressFrame.addView(progressMark,markLp);progressFrame.post(()->{android.view.ViewGroup.LayoutParams lp=progressMark.getLayoutParams();lp.width=progressFrame.getWidth()/2;progressMark.setLayoutParams(lp);});
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -277,6 +310,8 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"PRIVACY & SECURITY","Control site data and protection",cardColor,primary,secondary,()->{
             addSettingsToggle(cardColor,primary,secondary,"◇","Ad and tracker protection","Block known trackers using GeckoView protection",prefs.getBoolean("adblock",true),enabled->{prefs.edit().putBoolean("adblock",enabled).apply();reopenCurrent();});
+            int dnsIndex=dnsProviderIndex(prefs.getString("dns_provider","System DNS"));
+            addSettingsAction(cardColor,primary,secondary,"⌁","DNS provider",DNS_NAMES[dnsIndex],dnsIndex==0?"Use the DNS provider selected by Android":"Secure browser DNS · "+DNS_PRIMARY[dnsIndex]+" / "+DNS_SECONDARY[dnsIndex],this::showDnsProviderPicker);
             addSettingsToggle(cardColor,primary,secondary,"♧","Private browsing","Private session; websites can still see your connection",privateMode,enabled->{if(privateMode!=enabled)togglePrivateMode();refreshSettingsIfVisible();});
             addSettingsAction(cardColor,primary,secondary,"▤","Clear browsing data","History, cookies and cache","Remove stored website data",this::confirmClearData);
         });
@@ -290,7 +325,7 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"DOWNLOADS & STORAGE","Files saved on your device",cardColor,primary,secondary,()->{
             addSettingsAction(cardColor,primary,secondary,"⇩","Downloads","Downloads folder","Files use Android Download Manager",()->Toast.makeText(this,"Downloads are handled by Android Download Manager",Toast.LENGTH_SHORT).show());
-            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.9","Browser engine and app details",this::showAbout);
+            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.10","Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
         footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();session.loadUri(homePage());}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -342,7 +377,7 @@ public class MainActivity extends Activity {
     private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Could not open the link",Toast.LENGTH_SHORT).show();}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.9").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.10").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:0xffffffff;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];root.setBackgroundColor(bg);top.setBackgroundColor(panel);address.setTextColor(text);address.setHintTextColor(darkMode?0xffb9bec8:0xff666a73);address.setHint(privateMode?"Private search or website":"Search or enter website");address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));bottom.setBackgroundColor(panel);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(panel);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
     private Button smallButton(String label){Button b=new Button(this);b.setText(label);b.setTextSize(21);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));return b;}

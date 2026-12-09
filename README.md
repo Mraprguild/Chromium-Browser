@@ -14,6 +14,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Desktop site setting with mobile/desktop user-agent and viewport modes; changes reload the current page
 - Private GeckoView sessions; private session data is not saved as normal browsing storage. Websites and network providers can still see the connection
 - GeckoView tracking protection toggle for ads and known trackers
+- Browser-only DNS-over-HTTPS provider selection; supported choices are Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS and CleanBrowsing, with Android System DNS available
 - Secure-origin prompts for website camera, microphone and location permissions, with Android runtime permission checks
 - Android notification permission status/request and downloads via Android Download Manager
 - Browsing data clearing through GeckoView storage controls
@@ -25,7 +26,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.9 release includes separate ARM64 and ARMv7 debug APKs, a full-height native settings interface with grouped cards, crimson styling, animated entrance, working switches and browser navigation, along with the dedicated browser launcher logo, GitHub update notice and desktop site mode. VPN features are not included. Choose the APK that matches the phone's processor architecture.
+The public v1.3.10 release includes separate ARM64 and ARMv7 debug APKs, selectable browser DNS with DNS-over-HTTPS (Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS and CleanBrowsing), a System DNS option, a full-height native settings interface with grouped cards, crimson styling, animations and the dedicated browser launcher logo. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -43,7 +44,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.9`
+- Version: `1.3.10`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
@@ -53,4 +54,4 @@ gradle --no-daemon assembleDebug
 
 The app does not ask for location, camera, microphone or notification permission at install. Android permissions are requested when a site requests a supported capability or the user asks to enable notifications. Site requests require HTTPS and a browser confirmation. You can review Android-level permission state in browser settings and change permissions in Android settings.
 
-Private browsing is a reduced-persistence session, not an anonymity service. VPN features are not included in this browser. The debug APK produced by GitHub Actions is debug-signed for testing. Configure a private release signing key before distributing a production release.
+Private browsing is a reduced-persistence session, not an anonymity service. The DNS provider selection changes lookups inside GeckoView only; it does not change Android or other apps and is not a VPN. VPN features are not included in this browser. The debug APK produced by GitHub Actions is debug-signed for testing. Configure a private release signing key before distributing a production release.
