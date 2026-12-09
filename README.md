@@ -1,49 +1,49 @@
 # MRAPRGUILD Chromium Browser
 
-An Android browser starter project using **Android System WebView**, the Chromium-based browser component installed and updated on the device. This is not the full Chromium source tree, does not bundle a separate Chromium engine, and is not affiliated with Google or the Chromium project.
+An Android browser using Android System WebView, the Chromium-based component installed on the device. It is not the full Chromium source tree or a bundled independent Chromium engine, and is not affiliated with Google or the Chromium project.
 
-## Included
+## Features
 
-- Android browser UI with address/search bar, back, forward, home, refresh and new-address controls
-- HTTPS-first navigation, Google search fallback, and external handling for `tel:`, `mailto:` and other app links
-- JavaScript and DOM storage enabled for modern sites; mixed HTTP/HTTPS content blocked; local file access disabled; Safe Browsing enabled
-- Website file chooser and Download Manager integration
-- Saved bookmarks, desktop-site toggle, page sharing, and clear browsing data
-- GitHub Actions workflow that builds and uploads a debug APK on pushes, pull requests, and manual runs
+- Address/search bar, back, forward, home, refresh, bookmarks and share
+- Search engine selector: Google, DuckDuckGo, Bing and Brave Search
+- Built-in ad/tracker host filter, on by default; it blocks a compact set of known domains and is not a full EasyList filter
+- Settings for home page, JavaScript, third-party cookies, built-in ad/tracker host blocking and permission status
+- Private browsing mode that disables WebView cookies, DOM storage and cache while active; visited-page state is not saved across restarts
+- HTTPS-only site prompts for location, camera and microphone, followed by Android runtime permission dialogs
+- Android notification permission request on supported versions
+- Downloads saved to the Downloads folder through Android Download Manager; Android 9 and earlier request storage permission when needed
+- VPN settings button opens the device's Android VPN settings; it does not create or provide a VPN service
+- GitHub Actions workflow builds and uploads a debug APK
 
 ## GitHub repository and APK build
 
-The project is published at [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), on the `main` branch. The `Build Android APK` GitHub Actions workflow builds the debug APK after pushes and pull requests, and can also be started manually from **Actions → Build Android APK → Run workflow**.
+Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests, and can be run manually from **Actions → Build Android APK → Run workflow**. The artifact is named `mraprguild-chromium-browser-debug-apk` and is retained for 14 days.
 
-When a run finishes successfully, open that run and download the `mraprguild-chromium-browser-debug-apk` artifact. It contains `app-debug.apk` and is retained by GitHub Actions for 14 days.
+## Build locally
 
-## Build locally with Android Studio
+1. Install Android Studio, JDK 17 and Android SDK Platform 36.
+2. Open the project folder and sync Gradle.
+3. Choose **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+4. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 
-1. Install Android Studio and a JDK 17.
-2. Open this project folder in Android Studio and allow Gradle sync. Install Android SDK Platform 36 when prompted.
-3. Select **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-4. The debug APK is created at `app/build/outputs/apk/debug/app-debug.apk`.
-
-Or, with Gradle 8.13 and Android SDK Platform 36 installed:
+Or run with Gradle 8.13 installed:
 
 ```bash
 gradle --no-daemon assembleDebug
 ```
 
-## Release signing
-
-The workflow intentionally creates a debug APK for development. Before publishing, create a private release keystore and configure Gradle signing. Keep the keystore and passwords out of Git; store them only as encrypted GitHub Actions secrets. Every update to a published app must use the same signing identity. A debug APK is not the correct artifact for Google Play publishing.
-
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
+- Version: 1.1.0
 - Minimum Android version: Android 7.0 (API 24)
-- Target / compile SDK: API 36
-- Java: 17
-- Android Gradle Plugin: 8.13.2; Gradle: 8.13
+- Compile/target SDK: API 36
+- Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
 
-Change the app ID in `app/build.gradle` and the Java package path/declaration together before creating a public release.
+## Permission and privacy notes
 
-## Important limitations
+The browser asks for Android permission only after the user selects Continue for a secure site's request. Users can deny or later revoke access in Android app settings. The browser does not request location, camera, microphone or notification permission at install time.
 
-This is a WebView-based browser shell. Rendering and codec/network support depend on the Android System WebView version on each device. It does not include Chromium's complete desktop/mobile browser feature set, independent browser updates, extension engine, sync, or a bundled media codec stack. WebView's behavior and supported features can vary across Android versions and device vendors.
+Private browsing is a reduced-persistence WebView mode, not a separate Chromium profile or anonymity service. The site and network provider can still see the connection. VPN opens Android's system VPN configuration; configure a VPN provider separately if one is required. WebView does not provide browser push notifications by itself.
+
+The APK produced by the workflow is debug-signed for testing. Configure a private release signing key before distributing a production release.
