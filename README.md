@@ -4,6 +4,7 @@ An Android browser using Android System WebView, the Chromium-based component in
 
 ## Features
 
+- Custom Mraprguild red-and-black launcher artwork with adaptive, round and legacy density icons
 - Address/search bar, back, forward, home, refresh, bookmarks and share
 - Search engine selector: Google, DuckDuckGo, Bing and Brave Search
 - Built-in ad/tracker host filter, on by default; it blocks a compact set of known domains and is not a full EasyList filter
@@ -35,7 +36,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: 1.1.0
+- Version: 1.2.0
 - Minimum Android version: Android 7.0 (API 24)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
