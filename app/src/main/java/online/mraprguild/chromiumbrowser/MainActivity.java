@@ -54,7 +54,8 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.5";
+    private static final String APP_VERSION="1.3.6";
+    private static final String PROTON_VPN_PACKAGE="ch.protonvpn.android";
     private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search"};
     private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
     private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
@@ -209,9 +210,9 @@ public class MainActivity extends Activity {
     private void showMenu() {
         ScrollView scroll=new ScrollView(this); LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(14),dp(4),dp(14),dp(10)); scroll.addView(panel);
         TextView intro=new TextView(this); intro.setText("Mraprguild Browser  ·  Browser tools"); intro.setTextSize(14); intro.setTextColor(ACCENTS[themeIndex]); intro.setPadding(dp(4),dp(8),dp(4),dp(12)); panel.addView(intro);
-        Runnable[] actions={this::showSettings,this::showBookmarks,this::saveBookmark,this::togglePrivateMode,this::sharePage,()->session.reload(),this::chooseTheme,this::permissionStatus,this::confirmClearData,this::openVpnSettings,this::showAbout};
+        Runnable[] actions={this::showSettings,this::showBookmarks,this::saveBookmark,this::togglePrivateMode,this::sharePage,()->session.reload(),this::chooseTheme,this::permissionStatus,this::confirmClearData,this::openProtonVpn,this::showAbout};
         String[] icons={"⚙","☆","＋","◉","↗","↻","◐","●","⌫","◈","ⓘ"};
-        String[] labels={"Settings","Bookmarks","Add bookmark",privateMode?"Private: On":"Private browsing","Share page","Reload page","Themes","Site permissions","Clear browsing data","VPN settings","About browser"};
+        String[] labels={"Settings","Bookmarks","Add bookmark",privateMode?"Private: On":"Private browsing","Share page","Reload page","Themes","Site permissions","Clear browsing data","Proton VPN","About browser"};
         for(int i=0;i<labels.length;i+=2){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);panel.addView(row,new LinearLayout.LayoutParams(-1,-2));addMenuTile(row,icons[i],labels[i],actions[i]);if(i+1<labels.length)addMenuTile(row,icons[i+1],labels[i+1],actions[i+1]);}
         new AlertDialog.Builder(this).setTitle("More options").setView(scroll).setNegativeButton("Close",null).show();
     }
@@ -264,7 +265,7 @@ public class MainActivity extends Activity {
         addSetting(page,"Site permissions","Location · Camera · Microphone","Review Android permission access",this::permissionStatus);
         addSetting(page,"Notifications",Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"Allowed":"Not allowed","Android notification permission",this::requestNotifications);
         addSetting(page,"Downloads","Android Download Manager","Downloaded files are saved to Downloads",()->Toast.makeText(this,"Downloads are handled by Android Download Manager",Toast.LENGTH_SHORT).show());
-        addSetting(page,"VPN settings","Configure on this device","Opens Android VPN settings; no VPN service is included",this::openVpnSettings);
+        addSetting(page,"Proton VPN","Open Proton VPN","Connect in Proton VPN; browser traffic follows Android's active VPN",this::openProtonVpn);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Browser settings").setView(scroll).setPositiveButton("Done",null).create(); dialog.show();
     }
     private void addSettingsSection(LinearLayout parent,String title,String detail){TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(11);heading.setTypeface(null,1);heading.setTextColor(ACCENTS[themeIndex]);heading.setPadding(dp(2),dp(16),dp(2),dp(2));parent.addView(heading);TextView sub=new TextView(this);sub.setText(detail);sub.setTextSize(12);sub.setPadding(dp(2),0,dp(2),dp(8));parent.addView(sub);}
@@ -283,10 +284,18 @@ public class MainActivity extends Activity {
     private void permissionStatus(){String s="Location: "+allowed(Manifest.permission.ACCESS_COARSE_LOCATION)+"\nCamera: "+allowed(Manifest.permission.CAMERA)+"\nMicrophone: "+allowed(Manifest.permission.RECORD_AUDIO)+"\nNotifications: "+(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted")+"\nDownloads: Android Download Manager";new AlertDialog.Builder(this).setTitle("Android permission status").setMessage(s).setPositiveButton("OK",null).show();}
     private String allowed(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted";}
     private void requestNotifications(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},4104);else Toast.makeText(this,"Notifications are available",Toast.LENGTH_SHORT).show();}
+    private void openProtonVpn(){
+        Intent launch=getPackageManager().getLaunchIntentForPackage(PROTON_VPN_PACKAGE);
+        if(launch!=null){try{startActivity(launch);Toast.makeText(this,"Connect Proton VPN; Android routes browser traffic through the active system VPN",Toast.LENGTH_LONG).show();return;}catch(Exception ignored){}}
+        new AlertDialog.Builder(this).setTitle("Proton VPN isn't installed").setMessage("Install Proton VPN, sign in and connect. Android will then route Mraprguild Browser traffic through its active VPN connection.")
+            .setPositiveButton("Get Proton VPN",(d,w)->openExternal("https://protonvpn.com/download-android"))
+            .setNeutralButton("Android VPN settings",(d,w)->openVpnSettings()).setNegativeButton("Cancel",null).show();
+    }
     private void openVpnSettings(){try{startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
+    private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Could not open the link",Toast.LENGTH_SHORT).show();}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.5").setMessage("Native Android browser interface powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private sessions, search engine selection, tracking protection, bookmarks, downloads and native browser controls. VPN settings open Android system settings; this app does not provide a VPN tunnel.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.6").setMessage("Native Android browser interface powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private sessions, search engine selection, tracking protection, bookmarks, downloads and native browser controls. Proton VPN is opened as a separate app and provides the system VPN connection.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:0xffffffff;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];root.setBackgroundColor(bg);top.setBackgroundColor(panel);address.setTextColor(text);address.setHintTextColor(darkMode?0xffb9bec8:0xff666a73);address.setHint(privateMode?"Private search or website":"Search or enter website");address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));bottom.setBackgroundColor(panel);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(panel);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
     private Button smallButton(String label){Button b=new Button(this);b.setText(label);b.setTextSize(21);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));return b;}
