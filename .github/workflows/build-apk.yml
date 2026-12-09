@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-3:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.3'
+  release-v1-3-4:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.4'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,7 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.3.3 release-apks/*.apk \
-            --repo "${{ github.repository }}" \
-            --title "Mraprguild Browser v1.3.3" \
-            --notes "Browser interface refresh removes the marked shortcuts strip and duplicate bottom menu, adds a compact navigation bar and a visual tools grid, groups detailed settings, and uses the Mraprguild Browser app name. Existing webpages continue in GeckoView. Includes 30 free themes, light and dark modes, private browsing, search engine selection, tracking protection, bookmarks, permissions and downloads. VPN settings open Android system settings. Android 8.0 or newer. Install the ARM64 APK on most current phones, or the ARMv7 APK on older 32-bit phones. This is a debug-signed build."
+          if gh release view v1.3.4 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.4 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          else
+            gh release create v1.3.4 release-apks/*.apk \
+              --repo "${{ github.repository }}" \
+              --title "Mraprguild Browser v1.3.4" \
+              --notes "Adds an automatic GitHub latest-release check and an in-app update notice. The notice shows the new version and release notes and links to the official public release page to download the matching APK. Existing browser UI and GeckoView page content remain available. Android 8.0 or newer. This is a debug-signed build."
+          fi
