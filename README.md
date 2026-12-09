@@ -11,21 +11,11 @@ An Android browser starter project using **Android System WebView**, the Chromiu
 - Saved bookmarks, desktop-site toggle, page sharing, and clear browsing data
 - GitHub Actions workflow that builds and uploads a debug APK on pushes, pull requests, and manual runs
 
-## Create the GitHub repository
+## GitHub repository and APK build
 
-1. Create an empty repository named `MRAPRGUILD-Chromium-Browser` in your GitHub account. Do not initialize it with a README because this project already includes one.
-2. Extract this ZIP, open a terminal in the project folder, then run:
+The project is published at [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), on the `main` branch. The `Build Android APK` GitHub Actions workflow builds the debug APK after pushes and pull requests, and can also be started manually from **Actions → Build Android APK → Run workflow**.
 
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial MRAPRGUILD Browser project"
-   git branch -M main
-   git remote add origin https://github.com/YOUR_GITHUB_USERNAME/MRAPRGUILD-Chromium-Browser.git
-   git push -u origin main
-   ```
-
-3. Open the repository's **Actions** tab. The `Build Android APK` workflow runs automatically. Download `mraprguild-chromium-browser-debug-apk` from the completed workflow run's Artifacts section.
+When a run finishes successfully, open that run and download the `mraprguild-chromium-browser-debug-apk` artifact. It contains `app-debug.apk` and is retained by GitHub Actions for 14 days.
 
 ## Build locally with Android Studio
 
