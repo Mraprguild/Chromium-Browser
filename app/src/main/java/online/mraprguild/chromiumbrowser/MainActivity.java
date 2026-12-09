@@ -76,6 +76,8 @@ public class MainActivity extends Activity {
     private void buildInterface() {
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(10),dp(7),dp(7),dp(7));
+        TextView brand=new TextView(this); brand.setText("M"); brand.setTextSize(22); brand.setTypeface(null,1); brand.setGravity(Gravity.CENTER); brand.setTextColor(0xffe53935);
+        top.addView(brand,new LinearLayout.LayoutParams(dp(34),dp(44)));
         address=new EditText(this); address.setSingleLine(true); address.setTextSize(15); address.setSelectAllOnFocus(true);
         address.setPadding(dp(13),0,dp(10),0); address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setOnEditorActionListener((v,id,event)->{
@@ -86,16 +88,16 @@ public class MainActivity extends Activity {
             } return false;
         });
         top.addView(address,new LinearLayout.LayoutParams(0,dp(46),1));
-        Button menu=smallButton("⋮"); menu.setOnClickListener(v->showMenu()); top.addView(menu,new LinearLayout.LayoutParams(dp(42),dp(46)));
+        Button menu=smallButton("⋮"); menu.setContentDescription("Browser menu and settings"); menu.setOnClickListener(v->showMenu()); top.addView(menu,new LinearLayout.LayoutParams(dp(42),dp(46)));
         root.addView(top);
         privateBadge=new TextView(this); privateBadge.setText("  PRIVATE BROWSING  ·  session data is not saved  "); privateBadge.setTextSize(11); privateBadge.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(privateBadge,new LinearLayout.LayoutParams(-1,dp(26)));
         HorizontalScrollView shortcuts=new HorizontalScrollView(this); shortcuts.setHorizontalScrollBarEnabled(false);
         shortcutBar=new LinearLayout(this); shortcutBar.setGravity(Gravity.CENTER_VERTICAL); shortcutBar.setPadding(dp(7),dp(3),dp(7),dp(3));
-        shortcutBar.addView(chip("Bookmarks",this::showBookmarks));
-        shortcutBar.addView(chip("Private",this::togglePrivateMode));
-        shortcutBar.addView(chip("Theme",this::chooseTheme));
-        shortcutBar.addView(chip("Search",()->{address.setText("");address.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(address,InputMethodManager.SHOW_IMPLICIT);}));
+        shortcutBar.addView(chip("☆ Bookmarks",this::showBookmarks));
+        shortcutBar.addView(chip(privateMode?"◉ Private on":"◉ Private",this::togglePrivateMode));
+        shortcutBar.addView(chip("◐ Themes",this::chooseTheme));
+        shortcutBar.addView(chip("⌕ Search",()->{address.setText("");address.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(address,InputMethodManager.SHOW_IMPLICIT);}));
         shortcuts.addView(shortcutBar); root.addView(shortcuts,new LinearLayout.LayoutParams(-1,dp(43)));
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal); progress.setMax(100); root.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
         FrameLayout page=new FrameLayout(this); geckoView=new GeckoView(this); page.addView(geckoView,new FrameLayout.LayoutParams(-1,-1));
@@ -105,7 +107,7 @@ public class MainActivity extends Activity {
         bottom.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());
         bottom.addView(actionButton("⌂",()->session.loadUri(homePage())),weight());
         bottom.addView(actionButton("↻",()->session.reload()),weight());
-        bottom.addView(actionButton("＋",()->{address.setText("");address.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(address,InputMethodManager.SHOW_IMPLICIT);}),weight());
+        bottom.addView(actionButton("☰",this::showMenu),weight());
         root.addView(bottom,new LinearLayout.LayoutParams(-1,dp(52)));
         setContentView(root); applyTheme();
     }
@@ -205,8 +207,28 @@ public class MainActivity extends Activity {
             switch(i){case 0:showSettings();break;case 1:showBookmarks();break;case 2:saveBookmark();break;case 3:togglePrivateMode();break;case 4:sharePage();break;case 5:confirmClearData();break;case 6:openVpnSettings();break;case 7:showAbout();break;}
         }).show();
     }
-    private void showSettings(){String[] rows={"Search engine: "+prefs.getString("search_engine","Google"),"Home page: "+homePage(),"JavaScript: "+(prefs.getBoolean("javascript",true)?"On":"Off"),"Ad and tracker protection: "+(prefs.getBoolean("adblock",true)?"On":"Off"),"Color theme: "+THEMES[themeIndex],"Appearance: "+(darkMode?"Dark":"Light"),"Site permissions","Notifications","VPN settings","Clear browsing data"};
-        new AlertDialog.Builder(this).setTitle("Settings").setItems(rows,(d,i)->{switch(i){case 0:chooseEngine();break;case 1:editHome();break;case 2:prefs.edit().putBoolean("javascript",!prefs.getBoolean("javascript",true)).apply();reopenCurrent();break;case 3:prefs.edit().putBoolean("adblock",!prefs.getBoolean("adblock",true)).apply();reopenCurrent();break;case 4:chooseTheme();break;case 5:chooseAppearance();break;case 6:permissionStatus();break;case 7:requestNotifications();break;case 8:openVpnSettings();break;case 9:confirmClearData();break;}}).show();}
+    private void showSettings(){
+        ScrollView scroll=new ScrollView(this); LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(18),dp(6),dp(18),dp(12)); scroll.addView(page);
+        addSettingsSection(page,"BROWSER", "Address, search and page behavior");
+        addSetting(page,"Search engine",prefs.getString("search_engine","Google"),"Choose Google, DuckDuckGo, Bing or Brave Search",this::chooseEngine);
+        addSetting(page,"Home page",homePage(),"Page opened from the home button",this::editHome);
+        addSetting(page,"JavaScript",prefs.getBoolean("javascript",true)?"On":"Off","Allow websites to run scripts",()->{prefs.edit().putBoolean("javascript",!prefs.getBoolean("javascript",true)).apply();reopenCurrent();showSettings();});
+        addSettingsSection(page,"PRIVACY & SECURITY","Control site data and protection");
+        addSetting(page,"Ad and tracker protection",prefs.getBoolean("adblock",true)?"On":"Off","GeckoView tracking protection",()->{prefs.edit().putBoolean("adblock",!prefs.getBoolean("adblock",true)).apply();reopenCurrent();showSettings();});
+        addSetting(page,"Private browsing",privateMode?"On":"Off","Private session; websites and network providers can still see the connection",this::togglePrivateMode);
+        addSetting(page,"Clear browsing data","History, cookies and cache","Remove stored website data",this::confirmClearData);
+        addSettingsSection(page,"APPEARANCE","Make the browser yours");
+        addSetting(page,"Color theme",THEMES[themeIndex],"30 free accent color themes",this::chooseTheme);
+        addSetting(page,"Light or dark mode",darkMode?"Dark":"Light","Choose the browser interface appearance",this::chooseAppearance);
+        addSettingsSection(page,"PERMISSIONS & DEVICE","Android controls and downloads");
+        addSetting(page,"Site permissions","Location · Camera · Microphone","Review Android permission access",this::permissionStatus);
+        addSetting(page,"Notifications",Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"Allowed":"Not allowed","Android notification permission",this::requestNotifications);
+        addSetting(page,"Downloads","Android Download Manager","Downloaded files are saved to Downloads",()->Toast.makeText(this,"Downloads are handled by Android Download Manager",Toast.LENGTH_SHORT).show());
+        addSetting(page,"VPN settings","Configure on this device","Opens Android VPN settings; no VPN service is included",this::openVpnSettings);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Browser settings").setView(scroll).setPositiveButton("Done",null).create(); dialog.show();
+    }
+    private void addSettingsSection(LinearLayout parent,String title,String detail){TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(11);heading.setTypeface(null,1);heading.setTextColor(ACCENTS[themeIndex]);heading.setPadding(dp(2),dp(16),dp(2),dp(2));parent.addView(heading);TextView sub=new TextView(this);sub.setText(detail);sub.setTextSize(12);sub.setPadding(dp(2),0,dp(2),dp(8));parent.addView(sub);}
+    private void addSetting(LinearLayout parent,String title,String value,String detail,Runnable action){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackgroundColor(darkMode?0xff20232a:0xffffffff);TextView name=new TextView(this);name.setText(title+"     ›");name.setTextSize(15);name.setTextColor(darkMode?Color.WHITE:0xff202124);row.addView(name);TextView state=new TextView(this);state.setText(value);state.setTextSize(13);state.setTextColor(ACCENTS[themeIndex]);row.addView(state);TextView hint=new TextView(this);hint.setText(detail);hint.setTextSize(12);hint.setTextColor(darkMode?0xffb9bec8:0xff666a73);row.addView(hint);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);parent.addView(row,lp);row.setOnClickListener(v->action.run());}
     private void chooseEngine(){int checked=0;String current=prefs.getString("search_engine","Google");for(int i=0;i<ENGINES.length;i++)if(ENGINES[i].equals(current))checked=i;new AlertDialog.Builder(this).setTitle("Search engine").setSingleChoiceItems(ENGINES,checked,(d,i)->{prefs.edit().putString("search_engine",ENGINES[i]).apply();d.dismiss();showSettings();}).setNegativeButton("Cancel",null).show();}
     private void editHome(){EditText input=new EditText(this);input.setSingleLine(true);input.setText(homePage());new AlertDialog.Builder(this).setTitle("Home page (HTTPS)").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=input.getText().toString().trim();if(isHttps(value))prefs.edit().putString("home_page",value).apply();else Toast.makeText(this,"Enter a valid HTTPS address",Toast.LENGTH_SHORT).show();}).show();}
     private void chooseTheme(){ScrollView scroll=new ScrollView(this);LinearLayout choices=new LinearLayout(this);choices.setOrientation(LinearLayout.VERTICAL);scroll.addView(choices);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("30 free themes").setView(scroll).setNegativeButton("Close",null).create();for(int i=0;i<THEMES.length;i++){final int index=i;TextView row=new TextView(this);row.setText("●   "+THEMES[i]+(i==themeIndex?"   ✓":""));row.setTextColor(ACCENTS[i]);row.setTextSize(16);row.setPadding(dp(20),dp(13),dp(20),dp(13));row.setOnClickListener(v->{themeIndex=index;prefs.edit().putInt("theme_index",index).apply();applyTheme();dialog.dismiss();});choices.addView(row);}dialog.show();}
@@ -224,7 +246,7 @@ public class MainActivity extends Activity {
     private void openVpnSettings(){try{startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("MRAPRGUILD Browser 1.3.0").setMessage("Native Android app interface powered by Mozilla GeckoView, an embedded browser engine. Free version includes 30 color themes, light/dark appearance, private sessions, search engine selection, tracker protection, bookmarks and downloads. VPN settings open Android system settings; this app does not provide a VPN tunnel.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("MRAPRGUILD Browser 1.3.2").setMessage("Native Android app interface powered by Mozilla GeckoView, an embedded browser engine. Free version includes 30 color themes, light/dark appearance, private sessions, search engine selection, tracker protection, bookmarks and downloads. VPN settings open Android system settings; this app does not provide a VPN tunnel.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:0xffffffff;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];root.setBackgroundColor(bg);top.setBackgroundColor(panel);address.setTextColor(text);address.setHintTextColor(darkMode?0xffb9bec8:0xff666a73);address.setHint(privateMode?"Private search or website":"Search or enter website");address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));shortcutBar.setBackgroundColor(panel);bottom.setBackgroundColor(panel);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(panel);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
     private Button smallButton(String label){Button b=new Button(this);b.setText(label);b.setTextSize(21);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));return b;}
