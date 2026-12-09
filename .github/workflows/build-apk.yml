@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-11:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.11'
+  release-v1-3-12:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.12'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.11 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.11 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.12 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.12 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.11 release-apks/*.apk \
+            gh release create v1.3.12 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.11" \
-              --notes "Redesigns the address and navigation controls with transparent, borderless buttons and removes button boxes and shadows. Removes manual light/dark mode selection; the interface now automatically follows Android system appearance. Keeps selectable browser DNS providers and the full-height animated settings screen. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.12" \
+              --notes "Adds the Mraprguild Browser logo to the address bar. Keeps transparent, borderless navigation controls and automatic Android system appearance. Keeps selectable browser DNS providers and the full-height animated settings screen. Android 8.0 or newer. This is a debug-signed build."
           fi

@@ -30,6 +30,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -60,7 +61,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.10";
+    private static final String APP_VERSION="1.3.12";
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9"};
     private static final String[] DNS_SECONDARY={"Automatic","8.8.4.4","76.76.10.0","149.112.112.112","208.67.220.220","1.0.0.1","94.140.15.15","185.228.169.9"};
@@ -131,7 +132,7 @@ public class MainActivity extends Activity {
     private void buildInterface() {
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(12),dp(7),dp(8),dp(7));
-        TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(21);brand.setTypeface(null,1);brand.setGravity(Gravity.CENTER);brand.setTextColor(0xffe53935);brand.setContentDescription("Mraprguild Browser");
+        ImageView brand=new ImageView(this);brand.setImageResource(R.mipmap.ic_browser);brand.setScaleType(ImageView.ScaleType.FIT_CENTER);brand.setPadding(dp(2),dp(3),dp(2),dp(3));brand.setContentDescription("Mraprguild Browser logo");
         top.addView(brand,new LinearLayout.LayoutParams(dp(36),dp(42)));
         addressShell=new LinearLayout(this);addressShell.setGravity(Gravity.CENTER_VERTICAL);addressShell.setPadding(dp(13),0,dp(12),0);
         TextView siteIcon=new TextView(this);siteIcon.setText("◉");siteIcon.setTextSize(16);siteIcon.setTextColor(0xffe53935);siteIcon.setGravity(Gravity.CENTER);siteIcon.setContentDescription("Website address");addressShell.addView(siteIcon,new LinearLayout.LayoutParams(dp(24),dp(42)));
@@ -375,13 +376,13 @@ public class MainActivity extends Activity {
     private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Could not open the link",Toast.LENGTH_SHORT).show();}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.11").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes with Android system-matched appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.12").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes with Android system-matched appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];
         root.setBackgroundColor(bg);top.setBackgroundColor(panel);bottom.setBackgroundColor(bg);address.setTextColor(text);address.setHintTextColor(darkMode?0xffb9bec8:0xff666a73);address.setHint(privateMode?"Private search or website":"Search or enter website");
         GradientDrawable addressShape=roundBackground(darkMode?0xff2a2d34:0xfff2f3f6,dp(22));addressShape.setStroke(dp(1),darkMode?0xff383c45:0xffe6e8ec);addressShell.setBackground(addressShape);
-        TextView brand=(TextView)top.getChildAt(0);brand.setBackground(roundBackground(darkMode?0xff382228:0xffffe8e9,dp(14)));
+        top.getChildAt(0).setBackgroundColor(Color.TRANSPARENT);
         privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
         for(int i=0;i<bottom.getChildCount();i++)if(bottom.getChildAt(i) instanceof Button)((Button)bottom.getChildAt(i)).setTextColor(text);
         getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(bg);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
