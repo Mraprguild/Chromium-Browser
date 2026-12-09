@@ -1,33 +1,35 @@
 # MRAPRGUILD Chromium Browser
 
-An Android browser using Android System WebView, the Chromium-based component installed on the device. It is not the full Chromium source tree or a bundled independent Chromium engine, and is not affiliated with Google or the Chromium project.
+MRAPRGUILD Chromium Browser is an Android browser app with a native Android interface and the Mozilla GeckoView browser engine. It is not a WebView wrapper and is not the complete Chromium source tree. GeckoView is an embedded browser engine from Mozilla; this project is independent of Mozilla, Google and the Chromium project.
 
 ## Features
 
-- Custom Mraprguild red-and-black launcher artwork with adaptive, round and legacy density icons
-- Address/search bar, back, forward, home, refresh, bookmarks and share
-- Search engine selector: Google, DuckDuckGo, Bing and Brave Search
-- Built-in ad/tracker host filter, on by default; it blocks a compact set of known domains and is not a full EasyList filter
-- Settings for home page, JavaScript, third-party cookies, built-in ad/tracker host blocking and permission status
-- Private browsing mode that disables WebView cookies, DOM storage and cache while active; visited-page state is not saved across restarts
-- HTTPS-only site prompts for location, camera and microphone, followed by Android runtime permission dialogs
-- Android notification permission request on supported versions
-- Downloads saved to the Downloads folder through Android Download Manager; Android 9 and earlier request storage permission when needed
-- VPN settings button opens the device's Android VPN settings; it does not create or provide a VPN service
-- GitHub Actions workflow builds and uploads a debug APK
+- Embedded GeckoView engine with native Android address bar, navigation controls and menus
+- 30 free color themes: Crimson, Ruby, Rose, Coral, Amber, Sunset, Gold, Lime, Forest, Emerald, Mint, Teal, Ocean, Cyan, Sky, Azure, Indigo, Violet, Amethyst, Purple, Fuchsia, Magenta, Berry, Slate, Graphite, Silver, Chocolate, Copper, Arctic and Neon
+- Separate light and dark appearance modes; selection is saved on device
+- Minimal shortcuts strip for bookmarks, private browsing, theme selection and search entry
+- Search engine selection: Google, DuckDuckGo, Bing and Brave Search
+- Home page setting, bookmarks, share, back, forward, home, refresh and search/address navigation
+- Private GeckoView sessions; private session data is not saved as normal browsing storage. Websites and network providers can still see the connection
+- GeckoView tracking protection toggle for ads and known trackers
+- Secure-origin prompts for website camera, microphone and location permissions, with Android runtime permission checks
+- Android notification permission status/request and downloads via Android Download Manager
+- Browsing data clearing through GeckoView storage controls
+- VPN settings shortcut opens Android system VPN settings; this app does not provide a VPN tunnel
+- Mraprguild custom launcher artwork and GitHub Actions debug APK workflow
 
-## GitHub repository and APK build
+## Repository and APK build
 
-Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests, and can be run manually from **Actions → Build Android APK → Run workflow**. The artifact is named `mraprguild-chromium-browser-debug-apk` and is retained for 14 days.
+Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
 ## Build locally
 
 1. Install Android Studio, JDK 17 and Android SDK Platform 36.
-2. Open the project folder and sync Gradle.
-3. Choose **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+2. Open the project folder and sync Gradle. Gradle resolves GeckoView from Mozilla's Maven repository.
+3. Select **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
 4. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 
-Or run with Gradle 8.13 installed:
+Or, with Gradle 8.13 installed:
 
 ```bash
 gradle --no-daemon assembleDebug
@@ -36,15 +38,14 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: 1.2.0
+- Version: `1.3.0`
 - Minimum Android version: Android 7.0 (API 24)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
+- Browser engine: GeckoView `161.0.20261130185826`
 
-## Permission and privacy notes
+## Permissions and privacy
 
-The browser asks for Android permission only after the user selects Continue for a secure site's request. Users can deny or later revoke access in Android app settings. The browser does not request location, camera, microphone or notification permission at install time.
+The app does not ask for location, camera, microphone or notification permission at install. Android permissions are requested when a site requests a supported capability or the user asks to enable notifications. Site requests require HTTPS and a browser confirmation. You can review Android-level permission state in browser settings and change permissions in Android settings.
 
-Private browsing is a reduced-persistence WebView mode, not a separate Chromium profile or anonymity service. The site and network provider can still see the connection. VPN opens Android's system VPN configuration; configure a VPN provider separately if one is required. WebView does not provide browser push notifications by itself.
-
-The APK produced by the workflow is debug-signed for testing. Configure a private release signing key before distributing a production release.
+Private browsing is a reduced-persistence session, not an anonymity service. VPN settings opens the device's system VPN configuration; configure a VPN provider separately if needed. The debug APK produced by GitHub Actions is debug-signed for testing. Configure a private release signing key before distributing a production release.

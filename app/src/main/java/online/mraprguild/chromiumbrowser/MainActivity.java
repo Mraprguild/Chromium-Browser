@@ -4,10 +4,6 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -21,26 +17,25 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.webkit.CookieManager;
-import android.webkit.DownloadListener;
-import android.webkit.GeolocationPermissions;
-import android.webkit.PermissionRequest;
-import android.webkit.URLUtil;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebStorage;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
+import org.mozilla.geckoview.AllowOrDeny;
+import org.mozilla.geckoview.GeckoResult;
+import org.mozilla.geckoview.GeckoRuntime;
+import org.mozilla.geckoview.GeckoRuntimeSettings;
+import org.mozilla.geckoview.GeckoSession;
+import org.mozilla.geckoview.GeckoSessionSettings;
+import org.mozilla.geckoview.GeckoView;
+
 import java.net.URLEncoder;
-import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -48,557 +43,197 @@ import java.util.List;
 import java.util.Set;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_HOME = "https://www.google.com";
-    private static final String PREFS = "browser_settings";
-    private static final String BOOKMARKS = "bookmarks";
-    private static final int FILE_CHOOSER_REQUEST = 4102;
-    private static final int REQUEST_SITE_MEDIA = 4103;
-    private static final int REQUEST_SITE_LOCATION = 4104;
-    private static final int REQUEST_DOWNLOAD_STORAGE = 4105;
-    private static final int REQUEST_NOTIFICATIONS = 4106;
-    private static final String[] ENGINE_NAMES = {"Google", "DuckDuckGo", "Bing", "Brave Search"};
-    private static final String DOWNLOAD_CHANNEL = "browser_downloads";
-    private static final String[] AD_HOSTS = {
-        "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
-        "googletagservices.com", "googletagmanager.com", "adnxs.com", "adform.net", "advertising.com",
-        "adsrvr.org", "adroll.com", "criteo.com", "taboola.com", "outbrain.com", "scorecardresearch.com",
-        "ads-twitter.com", "analytics.twitter.com", "pixel.facebook.com",
-        "hotjar.com", "segment.io", "mixpanel.com", "branch.io"
-    };
+    private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
+    private static final String DEFAULT_HOME="https://www.google.com";
+    private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search"};
+    private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
+    private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
 
-    private WebView webView;
-    private EditText addressBar;
-    private ProgressBar progress;
-    private android.webkit.ValueCallback<Uri[]> fileCallback;
     private SharedPreferences prefs;
-    private boolean desktopMode;
-    private boolean privateMode;
-    private PermissionRequest pendingMediaRequest;
-    private String[] pendingMediaAndroidPermissions;
-    private android.webkit.GeolocationPermissions.Callback pendingLocationCallback;
-    private String pendingLocationOrigin;
-    private PendingDownload pendingDownload;
-
-    private static final class PendingDownload {
-        final String url, userAgent, contentDisposition, mimeType;
-        PendingDownload(String u, String a, String c, String m) {
-            url = u; userAgent = a; contentDisposition = c; mimeType = m;
-        }
-    }
+    private GeckoRuntime runtime;
+    private GeckoSession session;
+    private GeckoView geckoView;
+    private EditText address;
+    private ProgressBar progress;
+    private LinearLayout root, top, shortcutBar, bottom;
+    private TextView privateBadge;
+    private boolean privateMode, darkMode=true, canBack, canForward;
+    private int themeIndex;
+    private GeckoSession.PermissionDelegate.Callback pendingAndroidPermission;
+    private String[] pendingPermissions;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.rgb(17, 19, 24));
-        getWindow().setNavigationBarColor(Color.rgb(17, 19, 24));
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        desktopMode = prefs.getBoolean("desktop_mode", false);
-        privateMode = prefs.getBoolean("private_mode", false);
+        prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        privateMode=prefs.getBoolean("private_mode",false);
+        darkMode=prefs.getBoolean("dark_mode",true);
+        themeIndex=Math.max(0,Math.min(THEMES.length-1,prefs.getInt("theme_index",0)));
+        runtime=GeckoRuntime.create(this,new GeckoRuntimeSettings.Builder().build());
         buildInterface();
-        configureWebView();
-        applyWebPreferences();
-        if (state != null && !privateMode) webView.restoreState(state);
-        else webView.loadUrl(homePage());
+        openBrowserSession(null);
     }
 
     private void buildInterface() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(17, 19, 24));
-
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(10), dp(8), dp(8), dp(7));
-        top.setBackgroundColor(Color.rgb(24, 27, 34));
-        addressBar = new EditText(this);
-        addressBar.setSingleLine(true);
-        addressBar.setTextColor(Color.WHITE);
-        addressBar.setHintTextColor(Color.LTGRAY);
-        addressBar.setHint(privateMode ? "Private search or website" : "Search or enter website");
-        addressBar.setTextSize(15);
-        addressBar.setPadding(dp(14), 0, dp(12), 0);
-        addressBar.setBackgroundColor(Color.rgb(42, 46, 55));
-        addressBar.setSelectAllOnFocus(true);
-        addressBar.setImeOptions(EditorInfo.IME_ACTION_GO);
-        addressBar.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
-                navigate(addressBar.getText().toString());
-                ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(addressBar.getWindowToken(), 0);
-                addressBar.clearFocus();
-                return true;
-            }
-            return false;
+        root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(10),dp(7),dp(7),dp(7));
+        address=new EditText(this); address.setSingleLine(true); address.setTextSize(15); address.setSelectAllOnFocus(true);
+        address.setPadding(dp(13),0,dp(10),0); address.setImeOptions(EditorInfo.IME_ACTION_GO);
+        address.setOnEditorActionListener((v,id,event)->{
+            if(id==EditorInfo.IME_ACTION_GO || (event!=null && event.getKeyCode()==KeyEvent.KEYCODE_ENTER)) {
+                navigate(address.getText().toString());
+                ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);
+                address.clearFocus(); return true;
+            } return false;
         });
-        top.addView(addressBar, new LinearLayout.LayoutParams(0, dp(46), 1));
-        Button menu = button("⋮");
-        menu.setOnClickListener(v -> showMenu());
-        top.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(46)));
+        top.addView(address,new LinearLayout.LayoutParams(0,dp(46),1));
+        Button menu=smallButton("⋮"); menu.setOnClickListener(v->showMenu()); top.addView(menu,new LinearLayout.LayoutParams(dp(42),dp(46)));
         root.addView(top);
-
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(229, 57, 53)));
-        progress.setBackgroundColor(Color.rgb(24, 27, 34));
-        root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
-
-        FrameLayout page = new FrameLayout(this);
-        webView = new WebView(this);
-        page.addView(webView, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout nav = new LinearLayout(this);
-        nav.setGravity(Gravity.CENTER);
-        nav.setBackgroundColor(Color.rgb(24, 27, 34));
-        nav.addView(buttonAction("‹", v -> { if (webView.canGoBack()) webView.goBack(); }), weight());
-        nav.addView(buttonAction("›", v -> { if (webView.canGoForward()) webView.goForward(); }), weight());
-        nav.addView(buttonAction("⌂", v -> webView.loadUrl(homePage())), weight());
-        nav.addView(buttonAction("↻", v -> webView.reload()), weight());
-        nav.addView(buttonAction("＋", v -> {
-            addressBar.setText(""); addressBar.requestFocus();
-            ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(addressBar, InputMethodManager.SHOW_IMPLICIT);
-        }), weight());
-        root.addView(nav, new LinearLayout.LayoutParams(-1, dp(54)));
-        setContentView(root);
+        privateBadge=new TextView(this); privateBadge.setText("  PRIVATE BROWSING  ·  session data is not saved  "); privateBadge.setTextSize(11); privateBadge.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(privateBadge,new LinearLayout.LayoutParams(-1,dp(26)));
+        HorizontalScrollView shortcuts=new HorizontalScrollView(this); shortcuts.setHorizontalScrollBarEnabled(false);
+        shortcutBar=new LinearLayout(this); shortcutBar.setGravity(Gravity.CENTER_VERTICAL); shortcutBar.setPadding(dp(7),dp(3),dp(7),dp(3));
+        shortcutBar.addView(chip("Bookmarks",this::showBookmarks));
+        shortcutBar.addView(chip("Private",this::togglePrivateMode));
+        shortcutBar.addView(chip("Theme",this::chooseTheme));
+        shortcutBar.addView(chip("Search",()->{address.setText("");address.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(address,InputMethodManager.SHOW_IMPLICIT);}));
+        shortcuts.addView(shortcutBar); root.addView(shortcuts,new LinearLayout.LayoutParams(-1,dp(43)));
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal); progress.setMax(100); root.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
+        FrameLayout page=new FrameLayout(this); geckoView=new GeckoView(this); page.addView(geckoView,new FrameLayout.LayoutParams(-1,-1));
+        root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+        bottom=new LinearLayout(this); bottom.setGravity(Gravity.CENTER); 
+        bottom.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());
+        bottom.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());
+        bottom.addView(actionButton("⌂",()->session.loadUri(homePage())),weight());
+        bottom.addView(actionButton("↻",()->session.reload()),weight());
+        bottom.addView(actionButton("＋",()->{address.setText("");address.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(address,InputMethodManager.SHOW_IMPLICIT);}),weight());
+        root.addView(bottom,new LinearLayout.LayoutParams(-1,dp(52)));
+        setContentView(root); applyTheme();
     }
 
-    private void configureWebView() {
-        WebSettings s = webView.getSettings();
-        s.setJavaScriptCanOpenWindowsAutomatically(false);
-        s.setLoadsImagesAutomatically(true);
-        s.setSupportMultipleWindows(false);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) s.setSafeBrowsingEnabled(true);
-        s.setAllowFileAccess(false);
-        s.setAllowContentAccess(true);
-        webView.setBackgroundColor(Color.WHITE);
-        webView.setWebViewClient(new WebViewClient() {
-            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                String host = request.getUrl().getHost();
-                if (prefs.getBoolean("adblock", true) && isAdHost(host)) {
-                    return new android.webkit.WebResourceResponse("text/plain", "UTF-8", 204, "No Content",
-                        java.util.Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
-                }
-                return super.shouldInterceptRequest(view, request);
+    private void openBrowserSession(String uri) {
+        if(session!=null) { try {session.close();} catch(Exception ignored){} }
+        GeckoSessionSettings settings=new GeckoSessionSettings.Builder()
+            .usePrivateMode(privateMode)
+            .useTrackingProtection(prefs.getBoolean("adblock",true))
+            .allowJavascript(prefs.getBoolean("javascript",true)).build();
+        session=new GeckoSession(settings);
+        session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+            @Override public void onLocationChange(GeckoSession s,String url,List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture) {
+                runOnUiThread(()->{ if(url!=null) address.setText(url); });
             }
-            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-                if (scheme.equals("http") || scheme.equals("https")) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
-                catch (Exception ignored) { Toast.makeText(MainActivity.this, "No app can open this link", Toast.LENGTH_SHORT).show(); }
-                return true;
-            }
-            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) { addressBar.setText(url); }
-            @Override public void onPageFinished(WebView view, String url) { addressBar.setText(url); }
-        });
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override public void onProgressChanged(WebView view, int value) {
-                progress.setProgress(value); progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
-            }
-            @Override public void onReceivedTitle(WebView view, String title) {
-                if (title != null && !title.isEmpty()) setTitle(title + " · MRAPRGUILD Browser");
-            }
-            @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                requestSiteLocation(origin, callback);
-            }
-            @Override public void onGeolocationPermissionsHidePrompt() {
-                if (pendingLocationCallback != null) {
-                    pendingLocationCallback.invoke(pendingLocationOrigin, false, false);
-                    pendingLocationCallback = null; pendingLocationOrigin = null;
-                }
-            }
-            @Override public void onPermissionRequest(PermissionRequest request) {
-                runOnUiThread(() -> requestSiteMedia(request));
-            }
-            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
-                if (pendingMediaRequest == request) clearPendingMediaRequest(false);
-            }
-            @Override public boolean onShowFileChooser(WebView view, android.webkit.ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (fileCallback != null) fileCallback.onReceiveValue(null);
-                fileCallback = callback;
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
-                try { startActivityForResult(Intent.createChooser(intent, "Choose a file"), FILE_CHOOSER_REQUEST); return true; }
-                catch (Exception e) { fileCallback = null; return false; }
+            @Override public void onCanGoBack(GeckoSession s,boolean value){canBack=value;}
+            @Override public void onCanGoForward(GeckoSession s,boolean value){canForward=value;}
+            @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s,GeckoSession.NavigationDelegate.LoadRequest request) {
+                Uri link=Uri.parse(request.uri); String scheme=link.getScheme()==null?"":link.getScheme().toLowerCase();
+                if(scheme.equals("http")||scheme.equals("https")) return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+                try {startActivity(new Intent(Intent.ACTION_VIEW,link));} catch(Exception ignored){}
+                return GeckoResult.fromValue(AllowOrDeny.DENY);
             }
         });
-        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, length) ->
-            startDownload(new PendingDownload(url, userAgent, contentDisposition, mimeType)));
+        session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
+            @Override public void onProgressChange(GeckoSession s,int value){runOnUiThread(()->{progress.setProgress(value);progress.setVisibility(value>=100?View.GONE:View.VISIBLE);});}
+            @Override public void onPageStart(GeckoSession s,String url){runOnUiThread(()->progress.setVisibility(View.VISIBLE));}
+            @Override public void onPageStop(GeckoSession s,boolean success){runOnUiThread(()->progress.setVisibility(View.GONE));}
+        });
+        session.setContentDelegate(new GeckoSession.ContentDelegate() {
+            @Override public void onTitleChange(GeckoSession s,String title){if(title!=null&&!title.isEmpty())runOnUiThread(()->setTitle(title+" · MRAPRGUILD Browser"));}
+            @Override public void onExternalResponse(GeckoSession s,org.mozilla.geckoview.WebResponse response) {
+                String mime=response.headers==null?null:response.headers.get("content-type");
+                runOnUiThread(()->download(response.uri,mime));
+            }
+        });
+        session.setPermissionDelegate(permissionDelegate());
+        session.open(runtime); geckoView.setSession(session);
+        String target=uri;
+        if(target==null && !privateMode && getLastNonConfigurationInstance() instanceof String) target=(String)getLastNonConfigurationInstance();
+        if(target==null) target=homePage();
+        session.loadUri(target);
     }
 
-    private void applyWebPreferences() {
-        WebSettings s = webView.getSettings();
-        s.setJavaScriptEnabled(prefs.getBoolean("javascript", true));
-        s.setDomStorageEnabled(!privateMode);
-        s.setDatabaseEnabled(!privateMode);
-        s.setCacheMode(privateMode ? WebSettings.LOAD_NO_CACHE : WebSettings.LOAD_DEFAULT);
-        CookieManager cm = CookieManager.getInstance();
-        cm.setAcceptCookie(!privateMode);
-        cm.setAcceptThirdPartyCookies(webView, !privateMode && prefs.getBoolean("third_party_cookies", false));
-        s.setUserAgentString(desktopMode ? desktopUserAgent() : WebSettings.getDefaultUserAgent(this));
-        s.setUseWideViewPort(desktopMode);
-        s.setLoadWithOverviewMode(desktopMode);
-        if (privateMode) webView.clearCache(true);
+    private GeckoSession.PermissionDelegate permissionDelegate() {
+        return new GeckoSession.PermissionDelegate() {
+            @Override public void onAndroidPermissionsRequest(GeckoSession s,String[] permissions,GeckoSession.PermissionDelegate.Callback callback) {
+                List<String> missing=new ArrayList<>();
+                if(permissions!=null) for(String permission:permissions) if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED) missing.add(permission);
+                if(missing.isEmpty()) callback.grant();
+                else { pendingAndroidPermission=callback; pendingPermissions=missing.toArray(new String[0]); requestPermissions(pendingPermissions,4103); }
+            }
+            @Override public void onMediaPermissionRequest(GeckoSession s,String uri,GeckoSession.PermissionDelegate.MediaSource[] video,GeckoSession.PermissionDelegate.MediaSource[] audio,GeckoSession.PermissionDelegate.MediaCallback callback) {
+                if(!isHttps(uri) || (video==null && audio==null)){callback.reject();return;}
+                String host=Uri.parse(uri).getHost();
+                new AlertDialog.Builder(MainActivity.this).setTitle("Site permission")
+                    .setMessage(host+" requests camera or microphone access. Allow only if you trust this site.")
+                    .setNegativeButton("Deny",(d,w)->callback.reject())
+                    .setPositiveButton("Allow",(d,w)->callback.grant(video==null||video.length==0?null:video[0],audio==null||audio.length==0?null:audio[0])).show();
+            }
+            @Override public GeckoResult<Integer> onContentPermissionRequest(GeckoSession s,GeckoSession.PermissionDelegate.ContentPermission permission) {
+                if(permission.permission==GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION) {
+                    GeckoResult<Integer> result=new GeckoResult<>(); String uri=permission.uri;
+                    if(!isHttps(uri)) return GeckoResult.fromValue(permission.VALUE_DENY);
+                    new AlertDialog.Builder(MainActivity.this).setTitle("Location permission").setMessage(Uri.parse(uri).getHost()+" wants your location.")
+                        .setNegativeButton("Deny",(d,w)->result.complete(permission.VALUE_DENY))
+                        .setPositiveButton("Allow",(d,w)->result.complete(permission.VALUE_ALLOW)).show(); return result;
+                }
+                return GeckoResult.fromValue(permission.VALUE_DENY);
+            }
+        };
     }
 
-    private String desktopUserAgent() {
-        String base = WebSettings.getDefaultUserAgent(this);
-        return base.replaceAll("; wv\\).*", ")").replaceAll("\\bMobile\\b", "").replaceAll("\\bAndroid\\b", "");
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(requestCode,permissions,results);
+        if(requestCode==4103 && pendingAndroidPermission!=null) {
+            boolean ok=results.length>0; for(int result:results) if(result!=PackageManager.PERMISSION_GRANTED) ok=false;
+            if(ok) pendingAndroidPermission.grant(); else pendingAndroidPermission.reject();
+            pendingAndroidPermission=null;pendingPermissions=null;
+        }
     }
 
     private void navigate(String input) {
-        String value = input == null ? "" : input.trim();
-        if (value.isEmpty()) return;
-        String target;
-        if (value.matches("(?i)^[a-z][a-z0-9+.-]*://.*")) target = value;
-        else if (value.matches("(?i)^[a-z0-9.-]+\\.[a-z]{2,}(:[0-9]+)?(/.*)?$")) target = "https://" + value;
-        else {
-            try { target = searchUrl() + URLEncoder.encode(value, StandardCharsets.UTF_8.name()); }
-            catch (Exception e) { target = homePage(); }
-        }
-        webView.loadUrl(target);
+        String value=input==null?"":input.trim(); if(value.isEmpty())return; String target;
+        if(value.matches("(?i)^[a-z][a-z0-9+.-]*://.*"))target=value;
+        else if(value.matches("(?i)^[a-z0-9.-]+\\.[a-z]{2,}(:[0-9]+)?(/.*)?$"))target="https://"+value;
+        else try {target=searchUrl()+URLEncoder.encode(value,StandardCharsets.UTF_8.name());} catch(Exception e){target=homePage();}
+        session.loadUri(target);
     }
-
-    private String searchUrl() {
-        switch (prefs.getString("search_engine", "Google")) {
-            case "DuckDuckGo": return "https://duckduckgo.com/?q=";
-            case "Bing": return "https://www.bing.com/search?q=";
-            case "Brave Search": return "https://search.brave.com/search?q=";
-            default: return "https://www.google.com/search?q=";
-        }
-    }
-
-    private String homePage() { return prefs.getString("home_page", DEFAULT_HOME); }
-
-    private boolean isAdHost(String host) {
-        if (host == null) return false;
-        String value = host.toLowerCase();
-        for (String blocked : AD_HOSTS) {
-            if (value.equals(blocked) || value.endsWith("." + blocked)) return true;
-        }
-        return false;
-    }
+    private String searchUrl(){switch(prefs.getString("search_engine","Google")){case "DuckDuckGo":return "https://duckduckgo.com/?q=";case "Bing":return "https://www.bing.com/search?q=";case "Brave Search":return "https://search.brave.com/search?q=";default:return "https://www.google.com/search?q=";}}
+    private String homePage(){return prefs.getString("home_page",DEFAULT_HOME);}
+    private boolean isHttps(String value){Uri u=Uri.parse(value);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null;}
 
     private void showMenu() {
-        String[] items = {
-            "Settings", "Bookmarks", "Bookmark this page",
-            desktopMode ? "Use mobile site" : "Request desktop site",
-            privateMode ? "Turn private browsing off" : "Start private browsing",
-            "Share page", "Clear browsing data", "VPN settings", "About"
-        };
-        new AlertDialog.Builder(this).setTitle(privateMode ? "Private browsing" : "Browser tools").setItems(items, (dialog, which) -> {
-            switch (which) {
-                case 0: showSettings(); break;
-                case 1: showBookmarks(); break;
-                case 2: saveBookmark(); break;
-                case 3: toggleDesktop(); break;
-                case 4: togglePrivateMode(); break;
-                case 5: sharePage(); break;
-                case 6: confirmClearData(); break;
-                case 7: openVpnSettings(); break;
-                case 8: showAbout(); break;
-            }
+        String[] items={"Settings","Bookmarks","Bookmark this page",privateMode?"Turn private browsing off":"Start private browsing","Share page","Clear browsing data","VPN settings","About"};
+        new AlertDialog.Builder(this).setTitle(privateMode?"Private browsing":"Browser tools").setItems(items,(d,i)->{
+            switch(i){case 0:showSettings();break;case 1:showBookmarks();break;case 2:saveBookmark();break;case 3:togglePrivateMode();break;case 4:sharePage();break;case 5:confirmClearData();break;case 6:openVpnSettings();break;case 7:showAbout();break;}
         }).show();
     }
+    private void showSettings(){String[] rows={"Search engine: "+prefs.getString("search_engine","Google"),"Home page: "+homePage(),"JavaScript: "+(prefs.getBoolean("javascript",true)?"On":"Off"),"Ad and tracker protection: "+(prefs.getBoolean("adblock",true)?"On":"Off"),"Color theme: "+THEMES[themeIndex],"Appearance: "+(darkMode?"Dark":"Light"),"Site permissions","Notifications","VPN settings","Clear browsing data"};
+        new AlertDialog.Builder(this).setTitle("Settings").setItems(rows,(d,i)->{switch(i){case 0:chooseEngine();break;case 1:editHome();break;case 2:prefs.edit().putBoolean("javascript",!prefs.getBoolean("javascript",true)).apply();reopenCurrent();break;case 3:prefs.edit().putBoolean("adblock",!prefs.getBoolean("adblock",true)).apply();reopenCurrent();break;case 4:chooseTheme();break;case 5:chooseAppearance();break;case 6:permissionStatus();break;case 7:requestNotifications();break;case 8:openVpnSettings();break;case 9:confirmClearData();break;}}).show();}
+    private void chooseEngine(){int checked=0;String current=prefs.getString("search_engine","Google");for(int i=0;i<ENGINES.length;i++)if(ENGINES[i].equals(current))checked=i;new AlertDialog.Builder(this).setTitle("Search engine").setSingleChoiceItems(ENGINES,checked,(d,i)->{prefs.edit().putString("search_engine",ENGINES[i]).apply();d.dismiss();showSettings();}).setNegativeButton("Cancel",null).show();}
+    private void editHome(){EditText input=new EditText(this);input.setSingleLine(true);input.setText(homePage());new AlertDialog.Builder(this).setTitle("Home page (HTTPS)").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=input.getText().toString().trim();if(isHttps(value))prefs.edit().putString("home_page",value).apply();else Toast.makeText(this,"Enter a valid HTTPS address",Toast.LENGTH_SHORT).show();}).show();}
+    private void chooseTheme(){ScrollView scroll=new ScrollView(this);LinearLayout choices=new LinearLayout(this);choices.setOrientation(LinearLayout.VERTICAL);scroll.addView(choices);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("30 free themes").setView(scroll).setNegativeButton("Close",null).create();for(int i=0;i<THEMES.length;i++){final int index=i;TextView row=new TextView(this);row.setText("●   "+THEMES[i]+(i==themeIndex?"   ✓":""));row.setTextColor(ACCENTS[i]);row.setTextSize(16);row.setPadding(dp(20),dp(13),dp(20),dp(13));row.setOnClickListener(v->{themeIndex=index;prefs.edit().putInt("theme_index",index).apply();applyTheme();dialog.dismiss();});choices.addView(row);}dialog.show();}
+    private void chooseAppearance(){String[] options={"Dark mode","Light mode"};new AlertDialog.Builder(this).setTitle("Appearance").setSingleChoiceItems(options,darkMode?0:1,(d,i)->{darkMode=i==0;prefs.edit().putBoolean("dark_mode",darkMode).apply();applyTheme();d.dismiss();}).setNegativeButton("Close",null).show();}
+    private void togglePrivateMode(){privateMode=!privateMode;prefs.edit().putBoolean("private_mode",privateMode).apply();openBrowserSession(privateMode?homePage():homePage());Toast.makeText(this,privateMode?"Private session started. Your network address is still visible to sites.":"Private session ended",Toast.LENGTH_LONG).show();applyTheme();}
+    private void reopenCurrent(){String url=currentUrl();openBrowserSession(url);}
+    private String currentUrl(){return address==null||address.getText().length()==0?homePage():address.getText().toString();}
+    private void saveBookmark(){String url=currentUrl();Set<String> saved=new LinkedHashSet<>(prefs.getStringSet(BOOKMARKS,new LinkedHashSet<>()));saved.add(url);prefs.edit().putStringSet(BOOKMARKS,saved).apply();Toast.makeText(this,"Bookmark saved",Toast.LENGTH_SHORT).show();}
+    private void showBookmarks(){List<String> list=new ArrayList<>(prefs.getStringSet(BOOKMARKS,new LinkedHashSet<>()));if(list.isEmpty()){Toast.makeText(this,"No bookmarks yet",Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle("Bookmarks").setItems(list.toArray(new String[0]),(d,i)->navigate(list.get(i))).setNegativeButton("Close",null).setNeutralButton("Remove all",(d,i)->prefs.edit().remove(BOOKMARKS).apply()).show();}
+    private void sharePage(){Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,currentUrl());startActivity(Intent.createChooser(i,"Share page"));}
+    private void confirmClearData(){new AlertDialog.Builder(this).setTitle("Clear browsing data?").setMessage("Clear GeckoView website data, cookies, cache, and current session history?").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{if(session!=null)session.close();runtime.getStorageController().clearData(org.mozilla.geckoview.StorageController.ClearFlags.ALL).accept(value->runOnUiThread(()->{openBrowserSession(homePage());Toast.makeText(this,"Browsing data cleared",Toast.LENGTH_SHORT).show();}),error->runOnUiThread(()->Toast.makeText(this,"Could not clear all browser data",Toast.LENGTH_SHORT).show()));}).show();}
+    private void permissionStatus(){String s="Location: "+allowed(Manifest.permission.ACCESS_COARSE_LOCATION)+"\nCamera: "+allowed(Manifest.permission.CAMERA)+"\nMicrophone: "+allowed(Manifest.permission.RECORD_AUDIO)+"\nNotifications: "+(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted")+"\nDownloads: Android Download Manager";new AlertDialog.Builder(this).setTitle("Android permission status").setMessage(s).setPositiveButton("OK",null).show();}
+    private String allowed(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted";}
+    private void requestNotifications(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},4104);else Toast.makeText(this,"Notifications are available",Toast.LENGTH_SHORT).show();}
+    private void openVpnSettings(){try{startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
+    private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
+    private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("MRAPRGUILD Browser 1.3.0").setMessage("Native Android app interface powered by Mozilla GeckoView, an embedded browser engine. Free version includes 30 color themes, light/dark appearance, private sessions, search engine selection, tracker protection, bookmarks and downloads. VPN settings open Android system settings; this app does not provide a VPN tunnel.").setPositiveButton("OK",null).show();}
 
-    private void showSettings() {
-        boolean js = prefs.getBoolean("javascript", true);
-        boolean thirdParty = prefs.getBoolean("third_party_cookies", false);
-        boolean adblock = prefs.getBoolean("adblock", true);
-        String[] items = {
-            "Search engine: " + prefs.getString("search_engine", "Google"),
-            "Home page: " + homePage(),
-            "JavaScript: " + (js ? "On" : "Off"),
-            "Third-party cookies: " + (thirdParty ? "Allowed" : "Blocked"),
-            "Ad blocker: " + (adblock ? "On" : "Off"),
-            "Site permission status", "App notifications", "VPN settings", "Clear browsing data"
-        };
-        new AlertDialog.Builder(this).setTitle("Settings").setItems(items, (d, which) -> {
-            switch (which) {
-                case 0: chooseSearchEngine(); break;
-                case 1: editHomePage(); break;
-                case 2: prefs.edit().putBoolean("javascript", !js).apply(); applyWebPreferences(); webView.reload(); break;
-                case 3: prefs.edit().putBoolean("third_party_cookies", !thirdParty).apply(); applyWebPreferences(); break;
-                case 4: prefs.edit().putBoolean("adblock", !adblock).apply(); webView.reload(); break;
-                case 5: showPermissionStatus(); break;
-                case 6: requestNotificationPermission(); break;
-                case 7: openVpnSettings(); break;
-                case 8: confirmClearData(); break;
-            }
-        }).show();
-    }
+    private void applyTheme(){if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:0xffffffff;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];root.setBackgroundColor(bg);top.setBackgroundColor(panel);address.setTextColor(text);address.setHintTextColor(darkMode?0xffb9bec8:0xff666a73);address.setHint(privateMode?"Private search or website":"Search or enter website");address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));shortcutBar.setBackgroundColor(panel);bottom.setBackgroundColor(panel);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(panel);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
+    private Button smallButton(String label){Button b=new Button(this);b.setText(label);b.setTextSize(21);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));return b;}
+    private Button chip(String title,Runnable action){Button b=smallButton(title);b.setTextSize(12);b.setOnClickListener(v->action.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(34));lp.setMargins(dp(4),0,dp(4),0);b.setLayoutParams(lp);return b;}
+    private Button actionButton(String title,Runnable action){Button b=smallButton(title);b.setTextSize(23);b.setOnClickListener(v->action.run());return b;}
+    private LinearLayout.LayoutParams weight(){return new LinearLayout.LayoutParams(0,dp(52),1);}
+    private int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
 
-    private void chooseSearchEngine() {
-        String current = prefs.getString("search_engine", "Google");
-        int checked = 0;
-        for (int i = 0; i < ENGINE_NAMES.length; i++) if (ENGINE_NAMES[i].equals(current)) checked = i;
-        new AlertDialog.Builder(this).setTitle("Search engine").setSingleChoiceItems(ENGINE_NAMES, checked, (d, which) -> {
-            prefs.edit().putString("search_engine", ENGINE_NAMES[which]).apply(); d.dismiss(); showSettings();
-        }).setNegativeButton("Cancel", null).show();
-    }
-
-    private void editHomePage() {
-        EditText input = new EditText(this);
-        input.setSingleLine(true); input.setText(homePage()); input.setHint("https://example.com");
-        new AlertDialog.Builder(this).setTitle("Home page URL").setView(input)
-            .setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
-                String value = input.getText().toString().trim();
-                Uri uri = Uri.parse(value);
-                if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null) {
-                    prefs.edit().putString("home_page", value).apply(); Toast.makeText(this, "Home page saved", Toast.LENGTH_SHORT).show();
-                } else Toast.makeText(this, "Enter a valid HTTPS address", Toast.LENGTH_LONG).show();
-            }).show();
-    }
-
-    private void toggleDesktop() {
-        desktopMode = !desktopMode;
-        prefs.edit().putBoolean("desktop_mode", desktopMode).apply();
-        applyWebPreferences(); webView.reload();
-    }
-
-    private void togglePrivateMode() {
-        privateMode = !privateMode;
-        prefs.edit().putBoolean("private_mode", privateMode).apply();
-        applyWebPreferences();
-        webView.clearHistory();
-        addressBar.setHint(privateMode ? "Private search or website" : "Search or enter website");
-        Toast.makeText(this, privateMode ? "Private browsing on · sites can still see your network address" : "Private browsing off", Toast.LENGTH_LONG).show();
-        if (!privateMode) webView.reload();
-    }
-
-    private void requestSiteMedia(PermissionRequest request) {
-        if (request == null || !isSecureOrigin(request.getOrigin().toString())) { if (request != null) request.deny(); return; }
-        List<String> resources = new ArrayList<>();
-        List<String> androidPermissions = new ArrayList<>();
-        for (String resource : request.getResources()) {
-            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
-                resources.add(resource); androidPermissions.add(Manifest.permission.CAMERA);
-            } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
-                resources.add(resource); androidPermissions.add(Manifest.permission.RECORD_AUDIO);
-            }
-        }
-        if (resources.isEmpty()) { request.deny(); return; }
-        String host = Uri.parse(request.getOrigin().toString()).getHost();
-        String description = resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) && resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-            ? "camera and microphone" : resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) ? "camera" : "microphone";
-        new AlertDialog.Builder(this).setTitle("Site permission")
-            .setMessage(host + " wants to use your " + description + ". Allow only if you trust this site.")
-            .setNegativeButton("Deny", (d, w) -> request.deny())
-            .setPositiveButton("Continue", (d, w) -> {
-                String[] needed = uniquePermissions(androidPermissions);
-                boolean missing = false;
-                for (String p : needed) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing = true;
-                if (!missing) grantMediaResources(request, resources.toArray(new String[0]));
-                else { pendingMediaRequest = request; pendingMediaAndroidPermissions = resources.toArray(new String[0]); requestPermissions(needed, REQUEST_SITE_MEDIA); }
-            }).show();
-    }
-
-    private void grantMediaResources(PermissionRequest request, String[] resources) {
-        List<String> allowed = new ArrayList<>();
-        for (String resource : resources) {
-            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource) && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) allowed.add(resource);
-            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) allowed.add(resource);
-        }
-        if (allowed.isEmpty()) request.deny(); else request.grant(allowed.toArray(new String[0]));
-    }
-
-    private void clearPendingMediaRequest(boolean grant) {
-        if (pendingMediaRequest != null) {
-            if (grant) grantMediaResources(pendingMediaRequest, pendingMediaAndroidPermissions);
-            else pendingMediaRequest.deny();
-        }
-        pendingMediaRequest = null; pendingMediaAndroidPermissions = null;
-    }
-
-    private void requestSiteLocation(String origin, android.webkit.GeolocationPermissions.Callback callback) {
-        if (!isSecureOrigin(origin)) { callback.invoke(origin, false, false); return; }
-        String host = Uri.parse(origin).getHost();
-        new AlertDialog.Builder(this).setTitle("Location permission")
-            .setMessage(host + " wants your device location. Allow only if you trust this site.")
-            .setNegativeButton("Deny", (d, w) -> callback.invoke(origin, false, false))
-            .setPositiveButton("Continue", (d, w) -> {
-                if (hasLocationPermission()) callback.invoke(origin, true, false);
-                else {
-                    pendingLocationCallback = callback; pendingLocationOrigin = origin;
-                    requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}, REQUEST_SITE_LOCATION);
-                }
-            }).show();
-    }
-
-    private boolean hasLocationPermission() {
-        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_SITE_MEDIA) {
-            boolean allGranted = results.length > 0;
-            for (int result : results) if (result != PackageManager.PERMISSION_GRANTED) allGranted = false;
-            clearPendingMediaRequest(allGranted);
-        } else if (requestCode == REQUEST_SITE_LOCATION) {
-            if (pendingLocationCallback != null) {
-                boolean granted = hasLocationPermission();
-                pendingLocationCallback.invoke(pendingLocationOrigin, granted, false);
-                pendingLocationCallback = null; pendingLocationOrigin = null;
-            }
-        } else if (requestCode == REQUEST_DOWNLOAD_STORAGE) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) enqueueDownload();
-            else { pendingDownload = null; Toast.makeText(this, "Storage permission denied; download cancelled", Toast.LENGTH_LONG).show(); }
-        } else if (requestCode == REQUEST_NOTIFICATIONS) {
-            Toast.makeText(this, results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED ? "Notifications enabled" : "Notifications not enabled", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void startDownload(PendingDownload download) {
-        pendingDownload = download;
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            new AlertDialog.Builder(this).setTitle("Download permission")
-                .setMessage("Allow storage access so Android can save this file in the Downloads folder.")
-                .setNegativeButton("Cancel", (d, w) -> pendingDownload = null)
-                .setPositiveButton("Continue", (d, w) -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_DOWNLOAD_STORAGE)).show();
-        } else enqueueDownload();
-    }
-
-    private void enqueueDownload() {
-        PendingDownload download = pendingDownload;
-        if (download == null) return;
-        try {
-            String filename = URLUtil.guessFileName(download.url, download.contentDisposition, download.mimeType);
-            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(download.url));
-            request.setTitle(filename); request.setDescription("Downloading with MRAPRGUILD Browser");
-            request.setMimeType(download.mimeType);
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, filename);
-            if (download.userAgent != null) request.addRequestHeader("User-Agent", download.userAgent);
-            request.setAllowedOverMetered(true); request.setAllowedOverRoaming(false);
-            ((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);
-            postDownloadNotification(filename);
-            Toast.makeText(this, "Download started · check Downloads", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) { Toast.makeText(this, "Could not start download", Toast.LENGTH_SHORT).show(); }
-        finally { pendingDownload = null; }
-    }
-
-    private void postDownloadNotification(String filename) {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-        NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        if (manager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(new NotificationChannel(DOWNLOAD_CHANNEL, "Browser downloads", NotificationManager.IMPORTANCE_DEFAULT));
-        }
-        Intent downloads = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
-        PendingIntent contentIntent = PendingIntent.getActivity(this, 0, downloads, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-            ? new Notification.Builder(this, DOWNLOAD_CHANNEL) : new Notification.Builder(this);
-        builder.setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Download started")
-            .setContentText(filename)
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true);
-        manager.notify(1, builder.build());
-    }
-
-    private void requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < 33) { Toast.makeText(this, "Android notifications are available", Toast.LENGTH_SHORT).show(); return; }
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Notifications are already enabled", Toast.LENGTH_SHORT).show(); return;
-        }
-        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
-    }
-
-    private void showPermissionStatus() {
-        String status = "Location: " + (hasLocationPermission() ? "allowed at Android level" : "not granted")
-            + "\\nCamera: " + granted(Manifest.permission.CAMERA)
-            + "\\nMicrophone: " + granted(Manifest.permission.RECORD_AUDIO)
-            + "\\nNotifications: " + (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ? "allowed" : "not granted")
-            + "\\nDownloads: " + (Build.VERSION.SDK_INT > 28 || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED ? "ready" : "permission requested when needed");
-        new AlertDialog.Builder(this).setTitle("Permission status").setMessage(status).setPositiveButton("OK", null).show();
-    }
-
-    private String granted(String permission) { return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED ? "allowed at Android level" : "not granted"; }
-
-    private void openVpnSettings() {
-        try { startActivity(new Intent(Settings.ACTION_VPN_SETTINGS)); }
-        catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
-    }
-
-    private boolean isSecureOrigin(String origin) {
-        Uri uri = Uri.parse(origin);
-        return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null;
-    }
-
-    private String[] uniquePermissions(List<String> list) {
-        Set<String> set = new LinkedHashSet<>(list);
-        return set.toArray(new String[0]);
-    }
-
-    private void saveBookmark() {
-        String url = webView.getUrl();
-        if (url == null || url.isEmpty()) return;
-        Set<String> set = new LinkedHashSet<>(prefs.getStringSet(BOOKMARKS, new LinkedHashSet<>()));
-        set.add(url); prefs.edit().putStringSet(BOOKMARKS, set).apply();
-        Toast.makeText(this, "Bookmark saved", Toast.LENGTH_SHORT).show();
-    }
-
-    private void showBookmarks() {
-        List<String> list = new ArrayList<>(prefs.getStringSet(BOOKMARKS, new LinkedHashSet<>()));
-        if (list.isEmpty()) { Toast.makeText(this, "No bookmarks yet", Toast.LENGTH_SHORT).show(); return; }
-        new AlertDialog.Builder(this).setTitle("Bookmarks").setItems(list.toArray(new String[0]), (d, i) -> webView.loadUrl(list.get(i)))
-            .setNegativeButton("Close", null).setNeutralButton("Remove all", (d, i) -> {
-                prefs.edit().remove(BOOKMARKS).apply(); Toast.makeText(this, "Bookmarks removed", Toast.LENGTH_SHORT).show();
-            }).show();
-    }
-
-    private void sharePage() {
-        String url = webView.getUrl(); if (url == null) return;
-        Intent send = new Intent(Intent.ACTION_SEND); send.setType("text/plain"); send.putExtra(Intent.EXTRA_TEXT, url);
-        startActivity(Intent.createChooser(send, "Share page"));
-    }
-
-    private void confirmClearData() {
-        new AlertDialog.Builder(this).setTitle("Clear browsing data?")
-            .setMessage("This removes WebView cookies, cached pages, website storage and current history.")
-            .setNegativeButton("Cancel", null).setPositiveButton("Clear", (d, i) -> {
-                CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush();
-                WebStorage.getInstance().deleteAllData(); webView.clearCache(true); webView.clearHistory();
-                Toast.makeText(this, "Browsing data cleared", Toast.LENGTH_SHORT).show();
-            }).show();
-    }
-
-    private void showAbout() {
-        new AlertDialog.Builder(this).setTitle("MRAPRGUILD Browser")
-            .setMessage("Version 1.1.0\nUses Android System WebView, based on Chromium. This independent project is not affiliated with Google or Chromium. VPN settings open Android system settings; this app does not provide a VPN tunnel. Private browsing reduces local WebView storage but does not hide your network address from websites or network providers.")
-            .setPositiveButton("OK", null).show();
-    }
-
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == FILE_CHOOSER_REQUEST && fileCallback != null) {
-            Uri[] results = resultCode == RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null;
-            fileCallback.onReceiveValue(results); fileCallback = null;
-        }
-    }
-
-    @Override public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
-    }
-    @Override protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out); if (webView != null && !privateMode) webView.saveState(out);
-    }
-    @Override protected void onDestroy() {
-        if (pendingMediaRequest != null) clearPendingMediaRequest(false);
-        if (pendingLocationCallback != null) { pendingLocationCallback.invoke(pendingLocationOrigin, false, false); pendingLocationCallback = null; }
-        if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
-        if (webView != null) webView.destroy();
-        super.onDestroy();
-    }
-
-    private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
-    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, dp(54), 1); }
-    private Button button(String label) {
-        Button b = new Button(this); b.setText(label); b.setTextColor(Color.WHITE); b.setTextSize(21);
-        b.setPadding(0, 0, 0, 0); b.setMinWidth(0); b.setMinimumWidth(0);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)); return b;
-    }
-    private Button buttonAction(String label, View.OnClickListener click) { Button b = button(label); b.setOnClickListener(click); return b; }
+    @Override public void onBackPressed(){if(canBack)session.goBack();else super.onBackPressed();}
+    @Override public Object onRetainNonConfigurationInstance(){return privateMode?null:currentUrl();}
+    @Override protected void onDestroy(){if(pendingAndroidPermission!=null){pendingAndroidPermission.reject();pendingAndroidPermission=null;}if(session!=null){try{session.close();}catch(Exception ignored){}}if(runtime!=null)runtime.shutdown();super.onDestroy();}
 }
