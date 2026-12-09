@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-4:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.4'
+  release-v1-3-5:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.5'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.4 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.4 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.5 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.5 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.4 release-apks/*.apk \
+            gh release create v1.3.5 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.4" \
-              --notes "Adds an automatic GitHub latest-release check and an in-app update notice. The notice shows the new version and release notes and links to the official public release page to download the matching APK. Existing browser UI and GeckoView page content remain available. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.5" \
+              --notes "Adds a saved Desktop site on/off setting that switches GeckoView to desktop user-agent and desktop viewport modes and reloads the current page. Includes the GitHub update notice and refreshed browser settings. Android 8.0 or newer. This is a debug-signed build."
           fi

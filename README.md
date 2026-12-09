@@ -11,6 +11,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Grouped detailed settings for browser behavior, privacy, appearance, Android permissions and downloads
 - Search engine selection: Google, DuckDuckGo, Bing and Brave Search
 - Home page setting, bookmarks, share, back, forward, home, refresh and search/address navigation
+- Desktop site setting with mobile/desktop user-agent and viewport modes; changes reload the current page
 - Private GeckoView sessions; private session data is not saved as normal browsing storage. Websites and network providers can still see the connection
 - GeckoView tracking protection toggle for ads and known trackers
 - Secure-origin prompts for website camera, microphone and location permissions, with Android runtime permission checks
@@ -25,7 +26,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.4 release includes separate ARM64 and ARMv7 debug APKs, the dedicated browser launcher logo, a streamlined browser toolbar, a visual options grid, detailed grouped settings, the Mraprguild Browser app name and a GitHub release update notice. Choose the APK that matches the phone's processor architecture.
+The public v1.3.5 release includes separate ARM64 and ARMv7 debug APKs, the dedicated browser launcher logo, a streamlined browser toolbar, a visual options grid, detailed grouped settings, a GitHub release update notice and desktop site mode. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -43,7 +44,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.4`
+- Version: `1.3.5`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13

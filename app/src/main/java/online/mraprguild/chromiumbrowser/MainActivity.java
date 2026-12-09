@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.4";
+    private static final String APP_VERSION="1.3.5";
     private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search"};
     private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
     private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
@@ -120,6 +120,8 @@ public class MainActivity extends Activity {
         GeckoSessionSettings settings=new GeckoSessionSettings.Builder()
             .usePrivateMode(privateMode)
             .useTrackingProtection(prefs.getBoolean("adblock",true))
+            .userAgentMode(prefs.getBoolean("desktop_mode",false)?GeckoSessionSettings.USER_AGENT_MODE_DESKTOP:GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+            .viewportMode(prefs.getBoolean("desktop_mode",false)?GeckoSessionSettings.VIEWPORT_MODE_DESKTOP:GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
             .allowJavascript(prefs.getBoolean("javascript",true)).build();
         session=new GeckoSession(settings);
         session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
@@ -249,6 +251,7 @@ public class MainActivity extends Activity {
         addSettingsSection(page,"BROWSER", "Address, search and page behavior");
         addSetting(page,"Search engine",prefs.getString("search_engine","Google"),"Choose Google, DuckDuckGo, Bing or Brave Search",this::chooseEngine);
         addSetting(page,"Home page",homePage(),"Page opened from the home button",this::editHome);
+        addSetting(page,"Desktop site",prefs.getBoolean("desktop_mode",false)?"On":"Off","Request desktop user agent and desktop viewport; reloads this page",()->{boolean enabled=!prefs.getBoolean("desktop_mode",false);prefs.edit().putBoolean("desktop_mode",enabled).apply();reopenCurrent();showSettings();});
         addSetting(page,"JavaScript",prefs.getBoolean("javascript",true)?"On":"Off","Allow websites to run scripts",()->{prefs.edit().putBoolean("javascript",!prefs.getBoolean("javascript",true)).apply();reopenCurrent();showSettings();});
         addSettingsSection(page,"PRIVACY & SECURITY","Control site data and protection");
         addSetting(page,"Ad and tracker protection",prefs.getBoolean("adblock",true)?"On":"Off","GeckoView tracking protection",()->{prefs.edit().putBoolean("adblock",!prefs.getBoolean("adblock",true)).apply();reopenCurrent();showSettings();});
@@ -283,7 +286,7 @@ public class MainActivity extends Activity {
     private void openVpnSettings(){try{startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.3").setMessage("Native Android browser interface powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, private sessions, search engine selection, tracking protection, bookmarks, downloads and native browser controls. VPN settings open Android system settings; this app does not provide a VPN tunnel.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.5").setMessage("Native Android browser interface powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private sessions, search engine selection, tracking protection, bookmarks, downloads and native browser controls. VPN settings open Android system settings; this app does not provide a VPN tunnel.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:0xffffffff;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];root.setBackgroundColor(bg);top.setBackgroundColor(panel);address.setTextColor(text);address.setHintTextColor(darkMode?0xffb9bec8:0xff666a73);address.setHint(privateMode?"Private search or website":"Search or enter website");address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));bottom.setBackgroundColor(panel);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(panel);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
     private Button smallButton(String label){Button b=new Button(this);b.setText(label);b.setTextSize(21);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));return b;}
