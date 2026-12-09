@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.17";
+    private static final String APP_VERSION="1.3.18";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -474,7 +474,7 @@ public class MainActivity extends Activity {
         View separator=new View(this);separator.setBackgroundColor(darkMode?0xff41454e:0xffdfe2e8);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(dp(1),dp(28));sepLp.setMargins(dp(7),0,dp(12),0);header.addView(separator,sepLp);
         TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(24);brand.setTypeface(null,1);brand.setTextColor(accent);brand.setGravity(Gravity.CENTER);header.addView(brand,new LinearLayout.LayoutParams(dp(32),-2));
         TextView title=new TextView(this);title.setText("Settings");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(10);header.addView(title,titleLp);
-        TextView version=new TextView(this);version.setText("1.3.17");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
+        TextView version=new TextView(this);version.setText("1.3.18");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
         page.addView(header,new LinearLayout.LayoutParams(-1,dp(62)));
         android.widget.FrameLayout progressFrame=new android.widget.FrameLayout(this);progressFrame.setBackground(roundBackground(darkMode?0xff343841:0xffe1e4e9,dp(4)));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(4));progressLp.setMargins(dp(18),dp(10),dp(18),dp(8));page.addView(progressFrame,progressLp);View progressMark=new View(this);progressMark.setBackground(roundBackground(accent,dp(4)));android.widget.FrameLayout.LayoutParams markLp=new android.widget.FrameLayout.LayoutParams(0,-1,Gravity.LEFT);progressFrame.addView(progressMark,markLp);progressFrame.post(()->{android.view.ViewGroup.LayoutParams lp=progressMark.getLayoutParams();lp.width=progressFrame.getWidth()/2;progressMark.setLayoutParams(lp);});
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -502,7 +502,7 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"DOWNLOADS & STORAGE","Files saved on your device",cardColor,primary,secondary,()->{
             addSettingsAction(cardColor,primary,secondary,"⇩","Downloads","Download history","Files save to Download/Mraprguild Browser; tap a row to preview",this::showDownloadManager);
-            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.17","Browser engine and app details",this::showAbout);
+            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.18","Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
         footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();session.loadUri(homePage());}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -666,7 +666,7 @@ public class MainActivity extends Activity {
 
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(requestTitle(url));request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setAllowedOverMetered(true);request.setAllowedOverRoaming(true);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"Mraprguild Browser/"+requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();if(name==null||name.trim().isEmpty())name="download";name=name.replaceAll("[\\\\/:*?\"<>|]","_");return name.length()>140?name.substring(name.length()-140):name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.17").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini live web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.18").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini live web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];

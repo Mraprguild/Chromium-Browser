@@ -30,7 +30,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.17 release adds optional uBlockDNS device-profile DNS-over-HTTPS in the browser DNS picker. The earlier v1.3.16 features remain: Gemini live web search, media/PDF previews, a dedicated browser download folder and centered download shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
+The public v1.3.18 release keeps uBlockDNS optional and device-specific: each user enters their own profile DoH URL, and no profile URL is bundled in the public app. Gemini AI Search now includes in-app API-key setup, clearer streaming error reporting and Google AI Studio key access. GeckoView tracking protection remains enabled by default. The earlier v1.3.17 features remain: Gemini live web search, media/PDF previews, a dedicated browser download folder and centered download shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -48,7 +48,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.17`
+- Version: `1.3.18`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
