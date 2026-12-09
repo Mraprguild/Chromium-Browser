@@ -39,7 +39,7 @@ gradle --no-daemon assembleDebug
 
 - Application ID: `online.mraprguild.chromiumbrowser`
 - Version: `1.3.0`
-- Minimum Android version: Android 7.0 (API 24)
+- Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
 - Browser engine: GeckoView `150.0.20260511200624`
