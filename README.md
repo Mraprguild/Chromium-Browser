@@ -14,7 +14,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Desktop site setting with mobile/desktop user-agent and viewport modes; changes reload the current page
 - Private GeckoView sessions; private session data is not saved as normal browsing storage. Websites and network providers can still see the connection
 - GeckoView tracking protection toggle for ads and known trackers
-- Browser-only DNS-over-HTTPS selection with Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS, CleanBrowsing, Android System DNS and custom HTTPS DoH
+- Browser-only DNS-over-HTTPS selection with Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS, CleanBrowsing, Android System DNS, custom HTTPS DoH, and optional uBlockDNS device-profile URL
 - First-run permission setup requests location, camera, microphone and (Android 13+) notifications; site access remains separately user-approved
 - Download history with progress, open timestamps and in-app image, audio, video and PDF previews; files are saved by Android Download Manager into `Download/Mraprguild Browser/` without broad storage access
 - Advanced music preview controls: playback seek, 10-second rewind, 30-second forward, repeat, playback speed and volume
@@ -30,7 +30,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.16 release includes separate ARM64 and ARMv7 debug APKs. It adds Gemini live web search, media/PDF downloads previews, faster native transfer handling, a dedicated browser download folder and centered download toolbar shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
+The public v1.3.17 release adds optional uBlockDNS device-profile DNS-over-HTTPS in the browser DNS picker. The earlier v1.3.16 features remain: Gemini live web search, media/PDF previews, a dedicated browser download folder and centered download shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -48,7 +48,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.16`
+- Version: `1.3.17`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
@@ -58,4 +58,4 @@ gradle --no-daemon assembleDebug
 
 The app does not ask for location, camera, microphone or notification permission at install. Android permissions are requested when a site requests a supported capability or the user asks to enable notifications. Site requests require HTTPS and a browser confirmation. You can review Android-level permission state in browser settings and change permissions in Android settings.
 
-Private browsing is a reduced-persistence session, not an anonymity service. The DNS provider selection changes lookups inside GeckoView only; it does not change Android or other apps and is not a VPN. VPN features are not included in this browser. Gemini AI Search needs the user’s own Google AI Studio API key. The key is encrypted on-device and Google may apply quotas or charges. Browser downloads use Android Download Manager, so real speed depends on the connection and file host. The debug APK produced by GitHub Actions is debug-signed for testing. Configure a private release signing key before distributing a production release.
+Private browsing is a reduced-persistence session, not an anonymity service. DNS provider selection changes lookups inside GeckoView only; it does not change Android or other apps and is not a VPN. uBlockDNS is a third-party service: paste your device profile URL from its dashboard, and DNS queries from the browser are sent to that service, which maintains a DNS query history for its dashboard under its privacy policy. The uBlockDNS client source is at [ugzv/ublockdnsclient](https://github.com/ugzv/ublockdnsclient); this Android browser uses its per-device DoH endpoint and does not bundle the desktop system-service client. VPN features are not included in this browser. Gemini AI Search needs the user’s own Google AI Studio API key. The key is encrypted on-device and Google may apply quotas or charges. Browser downloads use Android Download Manager, so real speed depends on the connection and file host. The debug APK produced by GitHub Actions is debug-signed for testing. Configure a private release signing key before distributing a production release.

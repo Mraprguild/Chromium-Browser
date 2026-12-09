@@ -75,12 +75,12 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.16";
+    private static final String APP_VERSION="1.3.17";
     private static final int REQUEST_INITIAL_SETUP=4105;
-    private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH"};
-    private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL"};
-    private static final String[] DNS_SECONDARY={"Automatic","8.8.4.4","76.76.10.0","149.112.112.112","208.67.220.220","1.0.0.1","94.140.15.15","185.228.169.9","User configured"};
-    private static final String[] DNS_DOH={"","https://dns.google/dns-query","https://freedns.controld.com/p0","https://dns.quad9.net/dns-query","https://dns.opendns.com/dns-query","https://cloudflare-dns.com/dns-query","https://dns.adguard-dns.com/dns-query","https://doh.cleanbrowsing.org/doh/security-filter/",""};
+    private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
+    private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
+    private static final String[] DNS_SECONDARY={"Automatic","8.8.4.4","76.76.10.0","149.112.112.112","208.67.220.220","1.0.0.1","94.140.15.15","185.228.169.9","User configured","Per-device profile"};
+    private static final String[] DNS_DOH={"","https://dns.google/dns-query","https://freedns.controld.com/p0","https://dns.quad9.net/dns-query","https://dns.opendns.com/dns-query","https://cloudflare-dns.com/dns-query","https://dns.adguard-dns.com/dns-query","https://doh.cleanbrowsing.org/doh/security-filter/","",""};
     private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search","Gemini AI"};
     private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
     private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
@@ -122,11 +122,13 @@ public class MainActivity extends Activity {
     }
 
     private int dnsProviderIndex(String name){for(int i=0;i<DNS_NAMES.length;i++)if(DNS_NAMES[i].equals(name))return i;return 0;}
-    private boolean isCustomDns(int index){return index==DNS_NAMES.length-1;}
-    private String dnsResolverUrl(int index){return isCustomDns(index)?prefs.getString("custom_dns_doh","").trim():(index==0?"":DNS_DOH[index]);}
+    private boolean isCustomDns(int index){return index>=DNS_NAMES.length-2;}
+    private boolean isUblockDns(int index){return index>=0&&index<DNS_NAMES.length&&"uBlockDNS".equals(DNS_NAMES[index]);}
+    private String dnsResolverUrl(int index){if(isUblockDns(index))return prefs.getString("ublockdns_doh","").trim();if(isCustomDns(index))return prefs.getString("custom_dns_doh","").trim();return index==0?"":DNS_DOH[index];}
     private boolean validCustomDns(String endpoint){
         try{Uri uri=Uri.parse(endpoint.trim());return "https".equalsIgnoreCase(uri.getScheme())&&uri.getHost()!=null&&!uri.getHost().isEmpty();}catch(Exception e){return false;}
     }
+    private boolean validUblockDns(String endpoint){try{Uri uri=Uri.parse(endpoint.trim());return "https".equalsIgnoreCase(uri.getScheme())&&"my.ublockdns.com".equalsIgnoreCase(uri.getHost())&&uri.getPath()!=null&&uri.getPath().length()>1&&uri.getUserInfo()==null&&uri.getQuery()==null&&uri.getFragment()==null;}catch(Exception e){return false;}}
     private GeckoRuntimeSettings buildRuntimeSettings(){
         int index=dnsProviderIndex(prefs.getString("dns_provider","System DNS"));String url=dnsResolverUrl(index);
         GeckoRuntimeSettings.Builder builder=new GeckoRuntimeSettings.Builder();
@@ -140,26 +142,28 @@ public class MainActivity extends Activity {
         else settings.setTrustedRecursiveResolverUri(url).setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_ONLY);
         if(session!=null)session.loadUri(currentUrl());
     }
-    private void showCustomDnsDialog(){
-        EditText endpoint=new EditText(this);endpoint.setSingleLine(true);endpoint.setTextSize(15);endpoint.setHint("https://dns.example/dns-query");endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);endpoint.setText(prefs.getString("custom_dns_doh",""));endpoint.setPadding(dp(14),dp(12),dp(14),dp(12));
-        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(20),dp(8),dp(20),dp(4));TextView note=new TextView(this);note.setText("Enter a secure HTTPS DNS-over-HTTPS endpoint. Custom IP-only DNS is not supported here; this setting affects browser lookups only.");note.setTextSize(13);note.setTextColor(darkMode?0xffc4c8d0:0xff555b65);note.setPadding(0,0,0,dp(10));body.addView(note);body.addView(endpoint);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Custom DNS-over-HTTPS").setView(body).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String value=endpoint.getText().toString().trim();if(!validCustomDns(value)){endpoint.setError("Enter a valid https:// DNS-over-HTTPS URL");return;}prefs.edit().putString("custom_dns_doh",value).putString("dns_provider","Custom DoH").apply();applyDnsProvider("Custom DoH");dialog.dismiss();refreshSettingsIfVisible();Toast.makeText(this,"Custom browser DNS saved",Toast.LENGTH_SHORT).show();}));
+    private void showCustomDnsDialog(String provider){
+        boolean ublock="uBlockDNS".equals(provider);String prefKey=ublock?"ublockdns_doh":"custom_dns_doh";
+        EditText endpoint=new EditText(this);endpoint.setSingleLine(true);endpoint.setTextSize(15);endpoint.setHint(ublock?"https://my.ublockdns.com/device-name":"https://dns.example/dns-query");endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);endpoint.setText(prefs.getString(prefKey,""));endpoint.setPadding(dp(14),dp(12),dp(14),dp(12));
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(20),dp(8),dp(20),dp(4));TextView note=new TextView(this);note.setText(ublock?"Create a device profile at ublockdns.com, then paste that device’s DNS-over-HTTPS URL here. DNS requests from this browser will be sent to uBlockDNS; its dashboard keeps DNS query history according to its privacy policy. This configures this browser only, not Android or other apps.":"Enter a secure HTTPS DNS-over-HTTPS endpoint. This setting affects browser lookups only.");note.setTextSize(13);note.setTextColor(darkMode?0xffc4c8d0:0xff555b65);note.setPadding(0,0,0,dp(10));body.addView(note);body.addView(endpoint);
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(ublock?"Connect uBlockDNS":"Custom DNS-over-HTTPS").setView(body).setNegativeButton("Cancel",null).setPositiveButton("Save",null);
+        if(ublock)builder.setNeutralButton("Open setup",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ublockdns.com")));}catch(Exception ignored){}});
+        AlertDialog dialog=builder.create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String value=endpoint.getText().toString().trim();boolean valid=ublock?validUblockDns(value):validCustomDns(value);if(!valid){endpoint.setError(ublock?"Paste the HTTPS device URL from my.ublockdns.com":"Enter a valid HTTPS DoH URL");return;}prefs.edit().putString(prefKey,value).putString("dns_provider",provider).apply();applyDnsProvider(provider);dialog.dismiss();refreshSettingsIfVisible();Toast.makeText(this,ublock?"uBlockDNS connected for this browser":"Custom browser DNS saved",Toast.LENGTH_SHORT).show();}));
         dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENTS[themeIndex]);
     }
     private void showDnsProviderPicker(){
         int selected=dnsProviderIndex(prefs.getString("dns_provider","System DNS"));
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(4),dp(16),dp(8));
-        TextView intro=new TextView(this);intro.setText("Choose a browser DNS-over-HTTPS provider. This changes browser traffic only; Android and other apps keep their current DNS.");intro.setTextSize(13);intro.setTextColor(darkMode?0xffc4c8d0:0xff555b65);intro.setPadding(dp(4),dp(4),dp(4),dp(12));body.addView(intro);
+        TextView intro=new TextView(this);intro.setText("Choose DNS for this browser. The uBlockDNS option uses your personal device profile. Android and other apps keep their current DNS.");intro.setTextSize(13);intro.setTextColor(darkMode?0xffc4c8d0:0xff555b65);intro.setPadding(dp(4),dp(4),dp(4),dp(12));body.addView(intro);
         ScrollView scroll=new ScrollView(this);LinearLayout options=new LinearLayout(this);options.setOrientation(LinearLayout.VERTICAL);scroll.addView(options);body.addView(scroll,new LinearLayout.LayoutParams(-1,dp(390)));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("DNS provider").setView(body).setNegativeButton("Cancel",null).create();
         for(int i=0;i<DNS_NAMES.length;i++){
             final int index=i;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackground(roundBackground(darkMode?0xff20232a:Color.WHITE,dp(14)));
             LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);TextView name=new TextView(this);name.setText(DNS_NAMES[i]+(i==selected?"   ✓":""));name.setTextSize(14);name.setTypeface(null,1);name.setTextColor(i==selected?ACCENTS[themeIndex]:(darkMode?Color.WHITE:0xff202124));copy.addView(name);
-            String detail=i==0?"Use Android's automatic DNS":(isCustomDns(i)?(prefs.getString("custom_dns_doh","").isEmpty()?"Set a custom HTTPS DoH URL":prefs.getString("custom_dns_doh","")):("Primary  "+DNS_PRIMARY[i]+"     Secondary  "+DNS_SECONDARY[i]));
+            String detail=i==0?"Use Android's automatic DNS":(isUblockDns(i)?(prefs.getString("ublockdns_doh","").isEmpty()?"Add a device profile DoH URL":"Profile URL configured · DNS-level ad and tracker blocking"):(isCustomDns(i)?(prefs.getString("custom_dns_doh","").isEmpty()?"Set a custom HTTPS DoH URL":prefs.getString("custom_dns_doh","")):("Primary  "+DNS_PRIMARY[i]+"     Secondary  "+DNS_SECONDARY[i])));
             TextView ips=new TextView(this);ips.setText(detail);ips.setTextSize(11);ips.setTextColor(darkMode?0xffb5bbc6:0xff646b77);copy.addView(ips);row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));TextView check=new TextView(this);check.setText(i==selected?"●":"○");check.setTextSize(18);check.setTextColor(ACCENTS[themeIndex]);row.addView(check);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);options.addView(row,lp);
-            row.setOnClickListener(v->{if(isCustomDns(index)){dialog.dismiss();new Handler(Looper.getMainLooper()).postDelayed(this::showCustomDnsDialog,120);return;}String choice=DNS_NAMES[index];prefs.edit().putString("dns_provider",choice).apply();applyDnsProvider(choice);dialog.dismiss();refreshSettingsIfVisible();Toast.makeText(this,choice.equals("System DNS")?"Using Android system DNS":"Browser DNS set to "+choice,Toast.LENGTH_SHORT).show();});
+            row.setOnClickListener(v->{if(isCustomDns(index)){String choice=DNS_NAMES[index];dialog.dismiss();new Handler(Looper.getMainLooper()).postDelayed(()->showCustomDnsDialog(choice),120);return;}String choice=DNS_NAMES[index];prefs.edit().putString("dns_provider",choice).apply();applyDnsProvider(choice);dialog.dismiss();refreshSettingsIfVisible();Toast.makeText(this,choice.equals("System DNS")?"Using Android system DNS":"Browser DNS set to "+choice,Toast.LENGTH_SHORT).show();});
         }
         dialog.show();
     }
@@ -470,7 +474,7 @@ public class MainActivity extends Activity {
         View separator=new View(this);separator.setBackgroundColor(darkMode?0xff41454e:0xffdfe2e8);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(dp(1),dp(28));sepLp.setMargins(dp(7),0,dp(12),0);header.addView(separator,sepLp);
         TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(24);brand.setTypeface(null,1);brand.setTextColor(accent);brand.setGravity(Gravity.CENTER);header.addView(brand,new LinearLayout.LayoutParams(dp(32),-2));
         TextView title=new TextView(this);title.setText("Settings");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(10);header.addView(title,titleLp);
-        TextView version=new TextView(this);version.setText("1.3.16");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
+        TextView version=new TextView(this);version.setText("1.3.17");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
         page.addView(header,new LinearLayout.LayoutParams(-1,dp(62)));
         android.widget.FrameLayout progressFrame=new android.widget.FrameLayout(this);progressFrame.setBackground(roundBackground(darkMode?0xff343841:0xffe1e4e9,dp(4)));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(4));progressLp.setMargins(dp(18),dp(10),dp(18),dp(8));page.addView(progressFrame,progressLp);View progressMark=new View(this);progressMark.setBackground(roundBackground(accent,dp(4)));android.widget.FrameLayout.LayoutParams markLp=new android.widget.FrameLayout.LayoutParams(0,-1,Gravity.LEFT);progressFrame.addView(progressMark,markLp);progressFrame.post(()->{android.view.ViewGroup.LayoutParams lp=progressMark.getLayoutParams();lp.width=progressFrame.getWidth()/2;progressMark.setLayoutParams(lp);});
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -485,7 +489,7 @@ public class MainActivity extends Activity {
         addSettingsSection(content,"PRIVACY & SECURITY","Control site data and protection",cardColor,primary,secondary,()->{
             addSettingsToggle(cardColor,primary,secondary,"◇","Ad and tracker protection","Block known trackers using GeckoView protection",prefs.getBoolean("adblock",true),enabled->{prefs.edit().putBoolean("adblock",enabled).apply();reopenCurrent();});
             int dnsIndex=dnsProviderIndex(prefs.getString("dns_provider","System DNS"));
-            addSettingsAction(cardColor,primary,secondary,"⌁","DNS provider",DNS_NAMES[dnsIndex],dnsIndex==0?"Use the DNS provider selected by Android":(isCustomDns(dnsIndex)?prefs.getString("custom_dns_doh","Custom URL not set"):"Secure browser DNS · "+DNS_PRIMARY[dnsIndex]+" / "+DNS_SECONDARY[dnsIndex]),this::showDnsProviderPicker);
+            addSettingsAction(cardColor,primary,secondary,"⌁","DNS provider",DNS_NAMES[dnsIndex],dnsIndex==0?"Use the DNS provider selected by Android":(isCustomDns(dnsIndex)?dnsResolverUrl(dnsIndex):("Secure browser DNS · "+DNS_PRIMARY[dnsIndex]+" / "+DNS_SECONDARY[dnsIndex])),this::showDnsProviderPicker);
             addSettingsToggle(cardColor,primary,secondary,"♧","Private browsing","Private session; websites can still see your connection",privateMode,enabled->{if(privateMode!=enabled)togglePrivateMode();refreshSettingsIfVisible();});
             addSettingsAction(cardColor,primary,secondary,"▤","Clear browsing data","History, cookies and cache","Remove stored website data",this::confirmClearData);
         });
@@ -498,7 +502,7 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"DOWNLOADS & STORAGE","Files saved on your device",cardColor,primary,secondary,()->{
             addSettingsAction(cardColor,primary,secondary,"⇩","Downloads","Download history","Files save to Download/Mraprguild Browser; tap a row to preview",this::showDownloadManager);
-            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.16","Browser engine and app details",this::showAbout);
+            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.17","Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
         footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();session.loadUri(homePage());}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -662,7 +666,7 @@ public class MainActivity extends Activity {
 
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(requestTitle(url));request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setAllowedOverMetered(true);request.setAllowedOverRoaming(true);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"Mraprguild Browser/"+requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();if(name==null||name.trim().isEmpty())name="download";name=name.replaceAll("[\\\\/:*?\"<>|]","_");return name.length()>140?name.substring(name.length()-140):name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.16").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini live web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.17").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini live web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];
