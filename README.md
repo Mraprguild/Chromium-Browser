@@ -16,7 +16,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Android notification permission status/request and downloads via Android Download Manager
 - Browsing data clearing through GeckoView storage controls
 - VPN settings shortcut opens Android system VPN settings; this app does not provide a VPN tunnel
-- Mraprguild custom launcher artwork and GitHub Actions debug APK workflow
+- Mraprguild custom launcher artwork and GitHub Actions debug workflow, producing separate ARM64 and ARMv7 APKs for phones
 
 ## Repository and APK build
 
@@ -27,7 +27,7 @@ Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium
 1. Install Android Studio, JDK 17 and Android SDK Platform 36.
 2. Open the project folder and sync Gradle. Gradle resolves GeckoView from Mozilla's Maven repository.
 3. Select **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-4. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+4. The ARM64 and ARMv7 debug APKs are in `app/build/outputs/apk/debug/`.
 
 Or, with Gradle 8.13 installed:
 
