@@ -7,8 +7,8 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Embedded GeckoView engine with native Android address bar, navigation controls and menus
 - 30 free color themes: Crimson, Ruby, Rose, Coral, Amber, Sunset, Gold, Lime, Forest, Emerald, Mint, Teal, Ocean, Cyan, Sky, Azure, Indigo, Violet, Amethyst, Purple, Fuchsia, Magenta, Berry, Slate, Graphite, Silver, Chocolate, Copper, Arctic and Neon
 - Separate light and dark appearance modes; selection is saved on device
-- Opera-inspired native toolbar layout with a branded address bar, shortcuts strip, navigation actions and easy-to-reach browser menu; website content remains in GeckoView
-- Grouped settings for browser behavior, privacy, appearance, Android permissions and downloads
+- Native browser toolbar with a branded address bar, compact navigation bar, and visual browser tools grid; the extra shortcuts strip and duplicate bottom menu have been removed
+- Grouped detailed settings for browser behavior, privacy, appearance, Android permissions and downloads
 - Search engine selection: Google, DuckDuckGo, Bing and Brave Search
 - Home page setting, bookmarks, share, back, forward, home, refresh and search/address navigation
 - Private GeckoView sessions; private session data is not saved as normal browsing storage. Websites and network providers can still see the connection
@@ -24,7 +24,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.2 release includes separate ARM64 and ARMv7 debug APKs, the dedicated browser launcher logo, a refreshed Opera-inspired native toolbar, and detailed grouped settings. Choose the APK that matches the phone's processor architecture.
+The public v1.3.3 release includes separate ARM64 and ARMv7 debug APKs, the dedicated browser launcher logo, a streamlined browser toolbar, a visual options grid, detailed grouped settings and the Mraprguild Browser app name. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -42,7 +42,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.2`
+- Version: `1.3.3`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13

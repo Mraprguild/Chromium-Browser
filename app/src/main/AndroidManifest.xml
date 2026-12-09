@@ -10,7 +10,7 @@
     <application
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
-        android:label="MRAPRGUILD Browser"
+        android:label="Mraprguild Browser"
         android:icon="@mipmap/ic_browser"
         android:roundIcon="@mipmap/ic_browser_round"
         android:theme="@style/AppTheme"
