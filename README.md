@@ -24,12 +24,12 @@ Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium
 
 ## Build locally
 
-1. Install Android Studio, JDK 17 and Android SDK Platform 37.
+1. Install Android Studio, JDK 17 and Android SDK Platform 36.
 2. Open the project folder and sync Gradle. Gradle resolves GeckoView from Mozilla's Maven repository.
 3. Select **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
 4. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 
-Or, with Gradle 9.3.1 installed:
+Or, with Gradle 8.13 installed:
 
 ```bash
 gradle --no-daemon assembleDebug
@@ -40,9 +40,9 @@ gradle --no-daemon assembleDebug
 - Application ID: `online.mraprguild.chromiumbrowser`
 - Version: `1.3.0`
 - Minimum Android version: Android 7.0 (API 24)
-- Compile SDK: API 37; target SDK: API 36
-- Java: 17; Android Gradle Plugin 9.1.1; Gradle 9.3.1
-- Browser engine: GeckoView `161.0.20261130185826`
+- Compile/target SDK: API 36
+- Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
+- Browser engine: GeckoView `150.0.20260511200624`
 
 ## Permissions and privacy
 
