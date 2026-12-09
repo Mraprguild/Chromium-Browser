@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-8:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.8'
+  release-v1-3-9:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.9'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.8 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.8 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.9 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.9 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.8 release-apks/*.apk \
+            gh release create v1.3.9 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.8" \
-              --notes "Removes the VPN settings and Proton/WireGuard integration. Retires and clears the old locally stored WireGuard profile on upgrade. Includes desktop site mode, the browser settings and GitHub update notice. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.9" \
+              --notes "Rebuilds the settings screen as a full-height native Android interface with grouped cards, crimson theme styling, switches, browser navigation and entrance animations. Keeps the 30 themes, appearance selection and working browser controls. VPN features are not included. Android 8.0 or newer. This is a debug-signed build."
           fi

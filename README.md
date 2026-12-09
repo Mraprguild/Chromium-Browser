@@ -25,7 +25,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.8 release includes separate ARM64 and ARMv7 debug APKs, the dedicated browser launcher logo, a streamlined browser toolbar, a visual options grid, detailed grouped settings, a GitHub release update notice and desktop site mode. VPN features and their bundled backend have been removed. Choose the APK that matches the phone's processor architecture.
+The public v1.3.9 release includes separate ARM64 and ARMv7 debug APKs, a full-height native settings interface with grouped cards, crimson styling, animated entrance, working switches and browser navigation, along with the dedicated browser launcher logo, GitHub update notice and desktop site mode. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -43,7 +43,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.8`
+- Version: `1.3.9`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13

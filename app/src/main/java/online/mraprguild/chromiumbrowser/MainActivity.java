@@ -4,11 +4,13 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,6 +19,8 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.Window;
+import android.widget.Switch;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -54,7 +58,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.8";
+    private static final String APP_VERSION="1.3.9";
     private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search"};
     private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
     private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
@@ -67,6 +71,7 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private LinearLayout root, top, bottom;
     private TextView privateBadge;
+    private Dialog settingsDialog;
     private boolean privateMode, darkMode=true, canBack, canForward;
     private int themeIndex;
     private GeckoSession.PermissionDelegate.Callback pendingAndroidPermission;
@@ -248,31 +253,78 @@ public class MainActivity extends Activity {
     private GradientDrawable roundBackground(int color,int radius){GradientDrawable drawable=new GradientDrawable();drawable.setColor(color);drawable.setCornerRadius(radius);return drawable;}
     private void addMenuTile(LinearLayout parent,String icon,String label,Runnable action){LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(12),dp(8),dp(12));tile.setBackgroundColor(darkMode?0xff20232a:0xfff1f3f5);TextView symbol=new TextView(this);symbol.setText(icon);symbol.setTextSize(22);symbol.setGravity(Gravity.CENTER);symbol.setTextColor(ACCENTS[themeIndex]);tile.addView(symbol);TextView title=new TextView(this);title.setText(label);title.setTextSize(12);title.setGravity(Gravity.CENTER);title.setTextColor(darkMode?Color.WHITE:0xff202124);tile.addView(title);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(76),1);lp.setMargins(dp(4),dp(4),dp(4),dp(4));parent.addView(tile,lp);tile.setOnClickListener(v->action.run());}
     private void showSettings(){
-        ScrollView scroll=new ScrollView(this); LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(18),dp(6),dp(18),dp(12)); scroll.addView(page);
-        addSettingsSection(page,"BROWSER", "Address, search and page behavior");
-        addSetting(page,"Search engine",prefs.getString("search_engine","Google"),"Choose Google, DuckDuckGo, Bing or Brave Search",this::chooseEngine);
-        addSetting(page,"Home page",homePage(),"Page opened from the home button",this::editHome);
-        addSetting(page,"Desktop site",prefs.getBoolean("desktop_mode",false)?"On":"Off","Request desktop user agent and desktop viewport; reloads this page",()->{boolean enabled=!prefs.getBoolean("desktop_mode",false);prefs.edit().putBoolean("desktop_mode",enabled).apply();reopenCurrent();showSettings();});
-        addSetting(page,"JavaScript",prefs.getBoolean("javascript",true)?"On":"Off","Allow websites to run scripts",()->{prefs.edit().putBoolean("javascript",!prefs.getBoolean("javascript",true)).apply();reopenCurrent();showSettings();});
-        addSettingsSection(page,"PRIVACY & SECURITY","Control site data and protection");
-        addSetting(page,"Ad and tracker protection",prefs.getBoolean("adblock",true)?"On":"Off","GeckoView tracking protection",()->{prefs.edit().putBoolean("adblock",!prefs.getBoolean("adblock",true)).apply();reopenCurrent();showSettings();});
-        addSetting(page,"Private browsing",privateMode?"On":"Off","Private session; websites and network providers can still see the connection",this::togglePrivateMode);
-        addSetting(page,"Clear browsing data","History, cookies and cache","Remove stored website data",this::confirmClearData);
-        addSettingsSection(page,"APPEARANCE","Make the browser yours");
-        addSetting(page,"Color theme",THEMES[themeIndex],"30 free accent color themes",this::chooseTheme);
-        addSetting(page,"Light or dark mode",darkMode?"Dark":"Light","Choose the browser interface appearance",this::chooseAppearance);
-        addSettingsSection(page,"PERMISSIONS & DEVICE","Android controls and downloads");
-        addSetting(page,"Site permissions","Location · Camera · Microphone","Review Android permission access",this::permissionStatus);
-        addSetting(page,"Notifications",Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"Allowed":"Not allowed","Android notification permission",this::requestNotifications);
-        addSetting(page,"Downloads","Android Download Manager","Downloaded files are saved to Downloads",()->Toast.makeText(this,"Downloads are handled by Android Download Manager",Toast.LENGTH_SHORT).show());
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Browser settings").setView(scroll).setPositiveButton("Done",null).create(); dialog.show();
+        if(settingsDialog!=null&&settingsDialog.isShowing())settingsDialog.dismiss();
+        int pageColor=darkMode?0xff111318:0xfff7f8fa;
+        int cardColor=darkMode?0xff1d2026:Color.WHITE;
+        int primary=darkMode?0xfff5f6f8:0xff17191d;
+        int secondary=darkMode?0xffb5bbc6:0xff646b77;
+        int accent=ACCENTS[themeIndex];
+        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(16),dp(8),dp(16),0);page.setBackgroundColor(pageColor);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(10),dp(7),dp(16),dp(7));header.setBackground(roundBackground(cardColor,dp(28)));
+        Button back=smallButton("‹");back.setTextSize(30);back.setTextColor(primary);back.setContentDescription("Back");header.addView(back,new LinearLayout.LayoutParams(dp(42),dp(48)));
+        View separator=new View(this);separator.setBackgroundColor(darkMode?0xff41454e:0xffdfe2e8);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(dp(1),dp(28));sepLp.setMargins(dp(7),0,dp(12),0);header.addView(separator,sepLp);
+        TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(24);brand.setTypeface(null,1);brand.setTextColor(accent);brand.setGravity(Gravity.CENTER);header.addView(brand,new LinearLayout.LayoutParams(dp(32),-2));
+        TextView title=new TextView(this);title.setText("Settings");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(10);header.addView(title,titleLp);
+        TextView version=new TextView(this);version.setText("1.3.9");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
+        page.addView(header,new LinearLayout.LayoutParams(-1,dp(62)));
+        android.widget.FrameLayout progressFrame=new android.widget.FrameLayout(this);progressFrame.setBackground(roundBackground(darkMode?0xff343841:0xffe1e4e9,dp(4)));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(4));progressLp.setMargins(dp(18),dp(10),dp(18),dp(8));page.addView(progressFrame,progressLp);View progressMark=new View(this);progressMark.setBackground(roundBackground(accent,dp(4)));android.widget.FrameLayout.LayoutParams markLp=new android.widget.FrameLayout.LayoutParams(0,-1,Gravity.LEFT);progressFrame.addView(progressMark,markLp);progressFrame.post(()->{android.view.ViewGroup.LayoutParams lp=progressMark.getLayoutParams();lp.width=progressFrame.getWidth()/2;progressMark.setLayoutParams(lp);});
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        addSettingsSection(content,"GENERAL","Search and page behavior",cardColor,primary,secondary,()->{
+            addSettingsAction(cardColor,primary,secondary,"⌕","Search engine",prefs.getString("search_engine","Google"),"Choose your default search provider",this::chooseEngine);
+            addSettingsAction(cardColor,primary,secondary,"⌂","Home page",homePage(),"Page opened from the home button",this::editHome);
+            addSettingsToggle(cardColor,primary,secondary,"▣","Desktop site","Request desktop layout and desktop user agent",prefs.getBoolean("desktop_mode",false),enabled->{prefs.edit().putBoolean("desktop_mode",enabled).apply();reopenCurrent();});
+            addSettingsToggle(cardColor,primary,secondary,"</>","JavaScript","Allow websites to run scripts",prefs.getBoolean("javascript",true),enabled->{prefs.edit().putBoolean("javascript",enabled).apply();reopenCurrent();});
+        });
+        addSettingsSection(content,"PRIVACY & SECURITY","Control site data and protection",cardColor,primary,secondary,()->{
+            addSettingsToggle(cardColor,primary,secondary,"◇","Ad and tracker protection","Block known trackers using GeckoView protection",prefs.getBoolean("adblock",true),enabled->{prefs.edit().putBoolean("adblock",enabled).apply();reopenCurrent();});
+            addSettingsToggle(cardColor,primary,secondary,"♧","Private browsing","Private session; websites can still see your connection",privateMode,enabled->{if(privateMode!=enabled)togglePrivateMode();refreshSettingsIfVisible();});
+            addSettingsAction(cardColor,primary,secondary,"▤","Clear browsing data","History, cookies and cache","Remove stored website data",this::confirmClearData);
+        });
+        addSettingsSection(content,"APPEARANCE","Personalize the browser",cardColor,primary,secondary,()->{
+            addSettingsAction(cardColor,primary,secondary,"◉","Color theme",THEMES[themeIndex],"30 free accent themes",this::chooseTheme);
+            addSettingsAction(cardColor,primary,secondary,darkMode?"☾":"☼","Light or dark mode",darkMode?"Dark mode":"Light mode","Choose the browser interface appearance",this::chooseAppearance);
+        });
+        addSettingsSection(content,"SITE PERMISSIONS","Manage Android access",cardColor,primary,secondary,()->{
+            addSettingsAction(cardColor,primary,secondary,"⌖","Location, camera and microphone","Manage","Review current Android permission access",this::permissionStatus);
+            addSettingsAction(cardColor,primary,secondary,"♧","Notifications",Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"Allowed":"Not allowed","Android notification permission",this::requestNotifications);
+        });
+        addSettingsSection(content,"DOWNLOADS & STORAGE","Files saved on your device",cardColor,primary,secondary,()->{
+            addSettingsAction(cardColor,primary,secondary,"⇩","Downloads","Downloads folder","Files use Android Download Manager",()->Toast.makeText(this,"Downloads are handled by Android Download Manager",Toast.LENGTH_SHORT).show());
+            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.9","Browser engine and app details",this::showAbout);
+        });
+        LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
+        footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();session.loadUri(homePage());}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);dialog.setContentView(page);dialog.setCancelable(true);settingsDialog=dialog;
+        Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(pageColor));window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);window.setStatusBarColor(pageColor);window.setNavigationBarColor(pageColor);window.getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
+        back.setOnClickListener(v->dialog.dismiss());dialog.setOnDismissListener(d->{if(settingsDialog==dialog)settingsDialog=null;applyTheme();});
+        dialog.show();if(window!=null)window.setLayout(-1,-1);page.setAlpha(0f);page.setTranslationY(dp(18));page.animate().alpha(1f).translationY(0).setDuration(260).setInterpolator(new DecelerateInterpolator()).start();
+        for(int i=0;i<content.getChildCount();i++){View section=content.getChildAt(i);section.setAlpha(0f);section.setTranslationY(dp(14));section.animate().alpha(1f).translationY(0).setStartDelay(Math.min(i*45,225)).setDuration(260).setInterpolator(new DecelerateInterpolator()).start();}
     }
-    private void addSettingsSection(LinearLayout parent,String title,String detail){TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(11);heading.setTypeface(null,1);heading.setTextColor(ACCENTS[themeIndex]);heading.setPadding(dp(2),dp(16),dp(2),dp(2));parent.addView(heading);TextView sub=new TextView(this);sub.setText(detail);sub.setTextSize(12);sub.setPadding(dp(2),0,dp(2),dp(8));parent.addView(sub);}
-    private void addSetting(LinearLayout parent,String title,String value,String detail,Runnable action){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackgroundColor(darkMode?0xff20232a:0xffffffff);TextView name=new TextView(this);name.setText(title+"     ›");name.setTextSize(15);name.setTextColor(darkMode?Color.WHITE:0xff202124);row.addView(name);TextView state=new TextView(this);state.setText(value);state.setTextSize(13);state.setTextColor(ACCENTS[themeIndex]);row.addView(state);TextView hint=new TextView(this);hint.setText(detail);hint.setTextSize(12);hint.setTextColor(darkMode?0xffb9bec8:0xff666a73);row.addView(hint);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);parent.addView(row,lp);row.setOnClickListener(v->action.run());}
-    private void chooseEngine(){int checked=0;String current=prefs.getString("search_engine","Google");for(int i=0;i<ENGINES.length;i++)if(ENGINES[i].equals(current))checked=i;new AlertDialog.Builder(this).setTitle("Search engine").setSingleChoiceItems(ENGINES,checked,(d,i)->{prefs.edit().putString("search_engine",ENGINES[i]).apply();d.dismiss();showSettings();}).setNegativeButton("Cancel",null).show();}
-    private void editHome(){EditText input=new EditText(this);input.setSingleLine(true);input.setText(homePage());new AlertDialog.Builder(this).setTitle("Home page (HTTPS)").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=input.getText().toString().trim();if(isHttps(value))prefs.edit().putString("home_page",value).apply();else Toast.makeText(this,"Enter a valid HTTPS address",Toast.LENGTH_SHORT).show();}).show();}
-    private void chooseTheme(){ScrollView scroll=new ScrollView(this);LinearLayout choices=new LinearLayout(this);choices.setOrientation(LinearLayout.VERTICAL);scroll.addView(choices);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("30 free themes").setView(scroll).setNegativeButton("Close",null).create();for(int i=0;i<THEMES.length;i++){final int index=i;TextView row=new TextView(this);row.setText("●   "+THEMES[i]+(i==themeIndex?"   ✓":""));row.setTextColor(ACCENTS[i]);row.setTextSize(16);row.setPadding(dp(20),dp(13),dp(20),dp(13));row.setOnClickListener(v->{themeIndex=index;prefs.edit().putInt("theme_index",index).apply();applyTheme();dialog.dismiss();});choices.addView(row);}dialog.show();}
-    private void chooseAppearance(){String[] options={"Dark mode","Light mode"};new AlertDialog.Builder(this).setTitle("Appearance").setSingleChoiceItems(options,darkMode?0:1,(d,i)->{darkMode=i==0;prefs.edit().putBoolean("dark_mode",darkMode).apply();applyTheme();d.dismiss();}).setNegativeButton("Close",null).show();}
+    private void dialogCloseSettings(){if(settingsDialog!=null)settingsDialog.dismiss();}
+    private void refreshSettingsIfVisible(){if(settingsDialog!=null&&settingsDialog.isShowing()){settingsDialog.dismiss();new Handler(Looper.getMainLooper()).postDelayed(this::showSettings,120);}}
+    private void addSettingsSection(LinearLayout parent,String title,String detail,int cardColor,int primary,int secondary,Runnable rows){
+        LinearLayout section=new LinearLayout(this);section.setOrientation(LinearLayout.VERTICAL);TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(12);heading.setTypeface(null,1);heading.setTextColor(secondary);heading.setPadding(dp(2),dp(16),dp(2),dp(2));section.addView(heading);
+        View underline=new View(this);underline.setBackground(roundBackground(ACCENTS[themeIndex],dp(3)));LinearLayout.LayoutParams lineLp=new LinearLayout.LayoutParams(dp(38),dp(3));lineLp.setMargins(dp(2),dp(4),0,dp(5));section.addView(underline,lineLp);
+        TextView subtitle=new TextView(this);subtitle.setText(detail);subtitle.setTextSize(12);subtitle.setTextColor(secondary);subtitle.setPadding(dp(2),0,dp(2),dp(8));section.addView(subtitle);
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);GradientDrawable shape=new GradientDrawable();shape.setColor(cardColor);shape.setCornerRadius(dp(20));shape.setStroke(dp(1),darkMode?0xff343841:0xffdfe3e9);card.setBackground(shape);activeSettingsCard=card;rows.run();activeSettingsCard=null;section.addView(card);parent.addView(section,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private void addSettingsAction(int cardColor,int primary,int secondary,String icon,String title,String value,String detail,Runnable action){
+        LinearLayout card=findLastSettingsCard();if(card==null)return;LinearLayout row=settingsRow(primary,secondary,icon,title,detail);TextView state=new TextView(this);state.setText(value+"   ›");state.setTextSize(12);state.setTextColor(secondary);state.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);state.setMaxWidth(dp(150));row.addView(state,new LinearLayout.LayoutParams(-2,-2));row.setOnClickListener(v->action.run());addSettingsRowDivider(card,row,primary);
+    }
+    private LinearLayout activeSettingsCard;
+    private LinearLayout findLastSettingsCard(){return activeSettingsCard;}
+    private LinearLayout settingsRow(int primary,int secondary,String icon,String title,String detail){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));TextView glyph=new TextView(this);glyph.setText(icon);glyph.setTextSize(20);glyph.setGravity(Gravity.CENTER);glyph.setTextColor(ACCENTS[themeIndex]);glyph.setBackground(roundBackground(darkMode?0xff342127:0xffffeeee,dp(14)));row.addView(glyph,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(12),0,dp(8),0);TextView name=new TextView(this);name.setText(title);name.setTextSize(14);name.setTypeface(null,1);name.setTextColor(primary);copy.addView(name);TextView summary=new TextView(this);summary.setText(detail);summary.setTextSize(11);summary.setTextColor(secondary);summary.setMaxLines(2);copy.addView(summary);row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));return row;
+    }
+    private void addSettingsToggle(int cardColor,int primary,int secondary,String icon,String title,String detail,boolean checked,java.util.function.Consumer<Boolean> change){
+        LinearLayout card=findLastSettingsCard();if(card==null)return;LinearLayout row=settingsRow(primary,secondary,icon,title,detail);Switch toggle=new Switch(this);toggle.setChecked(checked);toggle.setContentDescription(title);toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{ACCENTS[themeIndex],darkMode?0xffc3c8d1:0xffaab0bb}));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{darkMode?0xff7c3239:0xffffd6d9,darkMode?0xff444852:0xffdfe2e7}));row.addView(toggle);toggle.setOnCheckedChangeListener((button,isChecked)->change.accept(isChecked));row.setOnClickListener(v->toggle.setChecked(!toggle.isChecked()));addSettingsRowDivider(card,row,primary);
+    }
+    private void addSettingsRowDivider(LinearLayout card,LinearLayout row,int primary){if(card.getChildCount()>0){View divider=new View(this);divider.setBackgroundColor(darkMode?0xff343841:0xffe7e9ed);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));lp.setMargins(dp(12),0,dp(12),0);card.addView(divider,lp);}card.addView(row);}
+    private void chooseEngine(){int checked=0;String current=prefs.getString("search_engine","Google");for(int i=0;i<ENGINES.length;i++)if(ENGINES[i].equals(current))checked=i;new AlertDialog.Builder(this).setTitle("Search engine").setSingleChoiceItems(ENGINES,checked,(d,i)->{prefs.edit().putString("search_engine",ENGINES[i]).apply();d.dismiss();refreshSettingsIfVisible();}).setNegativeButton("Cancel",null).show();}
+    private void editHome(){EditText input=new EditText(this);input.setSingleLine(true);input.setText(homePage());new AlertDialog.Builder(this).setTitle("Home page (HTTPS)").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=input.getText().toString().trim();if(isHttps(value)){prefs.edit().putString("home_page",value).apply();refreshSettingsIfVisible();}else Toast.makeText(this,"Enter a valid HTTPS address",Toast.LENGTH_SHORT).show();}).show();}
+    private void chooseTheme(){ScrollView scroll=new ScrollView(this);LinearLayout choices=new LinearLayout(this);choices.setOrientation(LinearLayout.VERTICAL);scroll.addView(choices);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("30 free themes").setView(scroll).setNegativeButton("Close",null).create();for(int i=0;i<THEMES.length;i++){final int index=i;TextView row=new TextView(this);row.setText("●   "+THEMES[i]+(i==themeIndex?"   ✓":""));row.setTextColor(ACCENTS[i]);row.setTextSize(16);row.setPadding(dp(20),dp(13),dp(20),dp(13));row.setOnClickListener(v->{themeIndex=index;prefs.edit().putInt("theme_index",index).apply();applyTheme();dialog.dismiss();refreshSettingsIfVisible();});choices.addView(row);}dialog.show();}
+    private void chooseAppearance(){String[] options={"Dark mode","Light mode"};new AlertDialog.Builder(this).setTitle("Appearance").setSingleChoiceItems(options,darkMode?0:1,(d,i)->{darkMode=i==0;prefs.edit().putBoolean("dark_mode",darkMode).apply();applyTheme();d.dismiss();refreshSettingsIfVisible();}).setNegativeButton("Close",null).show();}
     private void togglePrivateMode(){privateMode=!privateMode;prefs.edit().putBoolean("private_mode",privateMode).apply();openBrowserSession(privateMode?homePage():homePage());Toast.makeText(this,privateMode?"Private session started. Your network address is still visible to sites.":"Private session ended",Toast.LENGTH_LONG).show();applyTheme();}
     private void reopenCurrent(){String url=currentUrl();openBrowserSession(url);}
     private String currentUrl(){return address==null||address.getText().length()==0?homePage():address.getText().toString();}
@@ -290,7 +342,7 @@ public class MainActivity extends Activity {
     private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Could not open the link",Toast.LENGTH_SHORT).show();}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.8").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.9").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:0xffffffff;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];root.setBackgroundColor(bg);top.setBackgroundColor(panel);address.setTextColor(text);address.setHintTextColor(darkMode?0xffb9bec8:0xff666a73);address.setHint(privateMode?"Private search or website":"Search or enter website");address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));bottom.setBackgroundColor(panel);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(panel);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
     private Button smallButton(String label){Button b=new Button(this);b.setText(label);b.setTextSize(21);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));return b;}
