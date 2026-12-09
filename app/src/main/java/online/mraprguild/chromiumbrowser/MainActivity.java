@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -14,6 +15,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.net.VpnService;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -44,21 +48,43 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.json.JSONObject;
+import com.wireguard.android.backend.GoBackend;
+import com.wireguard.android.backend.Tunnel;
+import com.wireguard.config.Config;
 
 public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.6";
+    private static final String APP_VERSION="1.3.7";
     private static final String PROTON_VPN_PACKAGE="ch.protonvpn.android";
+    private static final int REQUEST_IMPORT_WG_CONFIG=4110, REQUEST_WG_PERMISSION=4111;
+    private static final String WG_KEY_ALIAS="mraprguild_browser_wireguard_config";
     private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search"};
     private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
     private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
+
+    private static GoBackend wireGuardBackend;
+    private static Tunnel wireGuardTunnel;
+    private static volatile Config wireGuardConfig;
+    private static volatile boolean wireGuardConnected;
 
     private SharedPreferences prefs;
     private GeckoRuntime runtime;
@@ -80,6 +106,7 @@ public class MainActivity extends Activity {
         darkMode=prefs.getBoolean("dark_mode",true);
         themeIndex=Math.max(0,Math.min(THEMES.length-1,prefs.getInt("theme_index",0)));
         runtime=GeckoRuntime.create(this,new GeckoRuntimeSettings.Builder().build());
+        initializeWireGuard();
         buildInterface();
         openBrowserSession(null);
         new Handler(Looper.getMainLooper()).postDelayed(this::checkForUpdate,1800);
@@ -210,9 +237,9 @@ public class MainActivity extends Activity {
     private void showMenu() {
         ScrollView scroll=new ScrollView(this); LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(14),dp(4),dp(14),dp(10)); scroll.addView(panel);
         TextView intro=new TextView(this); intro.setText("Mraprguild Browser  ·  Browser tools"); intro.setTextSize(14); intro.setTextColor(ACCENTS[themeIndex]); intro.setPadding(dp(4),dp(8),dp(4),dp(12)); panel.addView(intro);
-        Runnable[] actions={this::showSettings,this::showBookmarks,this::saveBookmark,this::togglePrivateMode,this::sharePage,()->session.reload(),this::chooseTheme,this::permissionStatus,this::confirmClearData,this::openProtonVpn,this::showAbout};
-        String[] icons={"⚙","☆","＋","◉","↗","↻","◐","●","⌫","◈","ⓘ"};
-        String[] labels={"Settings","Bookmarks","Add bookmark",privateMode?"Private: On":"Private browsing","Share page","Reload page","Themes","Site permissions","Clear browsing data","Proton VPN","About browser"};
+        Runnable[] actions={this::showSettings,this::showBookmarks,this::saveBookmark,this::togglePrivateMode,this::sharePage,()->session.reload(),this::chooseTheme,this::permissionStatus,this::confirmClearData,this::showVpnManager,this::openProtonVpn,this::showAbout};
+        String[] icons={"⚙","☆","＋","◉","↗","↻","◐","●","⌫","◈","⇄","ⓘ"};
+        String[] labels={"Settings","Bookmarks","Add bookmark",privateMode?"Private: On":"Private browsing","Share page","Reload page","Themes","Site permissions","Clear browsing data","VPN config","Proton VPN","About browser"};
         for(int i=0;i<labels.length;i+=2){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);panel.addView(row,new LinearLayout.LayoutParams(-1,-2));addMenuTile(row,icons[i],labels[i],actions[i]);if(i+1<labels.length)addMenuTile(row,icons[i+1],labels[i+1],actions[i+1]);}
         new AlertDialog.Builder(this).setTitle("More options").setView(scroll).setNegativeButton("Close",null).show();
     }
@@ -265,7 +292,7 @@ public class MainActivity extends Activity {
         addSetting(page,"Site permissions","Location · Camera · Microphone","Review Android permission access",this::permissionStatus);
         addSetting(page,"Notifications",Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"Allowed":"Not allowed","Android notification permission",this::requestNotifications);
         addSetting(page,"Downloads","Android Download Manager","Downloaded files are saved to Downloads",()->Toast.makeText(this,"Downloads are handled by Android Download Manager",Toast.LENGTH_SHORT).show());
-        addSetting(page,"Proton VPN","Open Proton VPN","Connect in Proton VPN; browser traffic follows Android's active VPN",this::openProtonVpn);
+        addSetting(page,"VPN connection",wireGuardConfig==null?"Not configured":(wireGuardConnected?"Connected":"Profile imported"),"Import a WireGuard profile or open Proton VPN",this::showVpnManager);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Browser settings").setView(scroll).setPositiveButton("Done",null).create(); dialog.show();
     }
     private void addSettingsSection(LinearLayout parent,String title,String detail){TextView heading=new TextView(this);heading.setText(title);heading.setTextSize(11);heading.setTypeface(null,1);heading.setTextColor(ACCENTS[themeIndex]);heading.setPadding(dp(2),dp(16),dp(2),dp(2));parent.addView(heading);TextView sub=new TextView(this);sub.setText(detail);sub.setTextSize(12);sub.setPadding(dp(2),0,dp(2),dp(8));parent.addView(sub);}
@@ -284,6 +311,33 @@ public class MainActivity extends Activity {
     private void permissionStatus(){String s="Location: "+allowed(Manifest.permission.ACCESS_COARSE_LOCATION)+"\nCamera: "+allowed(Manifest.permission.CAMERA)+"\nMicrophone: "+allowed(Manifest.permission.RECORD_AUDIO)+"\nNotifications: "+(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted")+"\nDownloads: Android Download Manager";new AlertDialog.Builder(this).setTitle("Android permission status").setMessage(s).setPositiveButton("OK",null).show();}
     private String allowed(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted";}
     private void requestNotifications(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},4104);else Toast.makeText(this,"Notifications are available",Toast.LENGTH_SHORT).show();}
+    private void initializeWireGuard(){
+        if(wireGuardBackend==null){wireGuardBackend=new GoBackend(getApplicationContext());wireGuardTunnel=new Tunnel(){@Override public String getName(){return "MraprguildBrowser";}@Override public void onStateChange(State state){wireGuardConnected=state==State.UP;}};}
+        try{String saved=readEncryptedWireGuardConfig();if(saved!=null){wireGuardConfig=Config.parse(new ByteArrayInputStream(saved.getBytes(StandardCharsets.UTF_8)));wireGuardConnected=wireGuardBackend.getState(wireGuardTunnel)==Tunnel.State.UP;}}catch(Exception e){wireGuardConfig=null;deleteFile("wireguard-profile.enc");Toast.makeText(this,"Saved VPN profile could not be opened. Import it again.",Toast.LENGTH_LONG).show();}
+    }
+    private void showVpnManager(){
+        List<String> actions=new ArrayList<>();actions.add("Import WireGuard config");
+        if(wireGuardConfig!=null)actions.add(wireGuardConnected?"Disconnect WireGuard profile":"Connect WireGuard profile");
+        actions.add("Open Proton VPN app");actions.add("Android VPN settings");if(wireGuardConfig!=null)actions.add("Forget saved profile");
+        String status=wireGuardConfig==null?"No WireGuard profile imported.":(wireGuardConnected?"WireGuard profile connected.":"WireGuard profile ready.");
+        new AlertDialog.Builder(this).setTitle("VPN connection").setMessage(status+"\n\nWireGuard routes device traffic through Android's VPN while connected.").setItems(actions.toArray(new String[0]),(d,i)->{
+            String action=actions.get(i);if(action.equals("Import WireGuard config"))pickWireGuardConfig();else if(action.equals("Connect WireGuard profile"))requestWireGuardConnect();else if(action.equals("Disconnect WireGuard profile"))disconnectWireGuard();else if(action.equals("Open Proton VPN app"))openProtonVpn();else if(action.equals("Android VPN settings"))openVpnSettings();else if(action.equals("Forget saved profile"))forgetWireGuardConfig();
+        }).setNegativeButton("Close",null).show();
+    }
+    private void pickWireGuardConfig(){Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("*/*");try{startActivityForResult(pick,REQUEST_IMPORT_WG_CONFIG);}catch(Exception e){Toast.makeText(this,"Could not open the file picker",Toast.LENGTH_SHORT).show();}}
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==REQUEST_IMPORT_WG_CONFIG&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null){
+            try(InputStream input=getContentResolver().openInputStream(data.getData())){if(input==null)throw new IllegalStateException("File unavailable");Config parsed=Config.parse(input);writeEncryptedWireGuardConfig(parsed.toWgQuickString());wireGuardConfig=parsed;wireGuardConnected=false;Toast.makeText(this,"WireGuard profile imported and encrypted on this device",Toast.LENGTH_LONG).show();showVpnManager();}
+            catch(Exception e){Toast.makeText(this,"Could not import this WireGuard profile. Check the config file.",Toast.LENGTH_LONG).show();}
+        }else if(requestCode==REQUEST_WG_PERMISSION&&wireGuardConfig!=null){if(resultCode==RESULT_OK)connectWireGuard();else Toast.makeText(this,"Android VPN permission was not granted",Toast.LENGTH_SHORT).show();}
+    }
+    private void requestWireGuardConnect(){if(wireGuardConfig==null){pickWireGuardConfig();return;}Intent permission=VpnService.prepare(this);if(permission!=null){try{startActivityForResult(permission,REQUEST_WG_PERMISSION);}catch(Exception e){Toast.makeText(this,"Could not request Android VPN permission",Toast.LENGTH_SHORT).show();}}else connectWireGuard();}
+    private void connectWireGuard(){if(wireGuardConfig==null)return;Config config=wireGuardConfig;new Thread(()->{try{wireGuardBackend.setState(wireGuardTunnel,Tunnel.State.UP,config);wireGuardConnected=true;runOnUiThread(()->Toast.makeText(this,"WireGuard VPN connected",Toast.LENGTH_LONG).show());}catch(Exception e){wireGuardConnected=false;runOnUiThread(()->new AlertDialog.Builder(this).setTitle("VPN connection failed").setMessage("Android could not start this WireGuard profile. Check the config, network and VPN permissions, then try again.").setPositiveButton("OK",null).show());}} ,"browser-wireguard-connect").start();}
+    private void disconnectWireGuard(){new Thread(()->{try{wireGuardBackend.setState(wireGuardTunnel,Tunnel.State.DOWN,null);wireGuardConnected=false;runOnUiThread(()->Toast.makeText(this,"WireGuard VPN disconnected",Toast.LENGTH_SHORT).show());}catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Could not disconnect WireGuard VPN",Toast.LENGTH_LONG).show());}},"browser-wireguard-disconnect").start();}
+    private void forgetWireGuardConfig(){if(wireGuardConnected){Toast.makeText(this,"Disconnect the VPN before removing its profile",Toast.LENGTH_LONG).show();return;}wireGuardConfig=null;deleteFile("wireguard-profile.enc");Toast.makeText(this,"Saved VPN profile removed",Toast.LENGTH_SHORT).show();}
+    private SecretKey getWireGuardKey() throws Exception{KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);if(store.containsAlias(WG_KEY_ALIAS))return ((KeyStore.SecretKeyEntry)store.getEntry(WG_KEY_ALIAS,null)).getSecretKey();KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");generator.init(new KeyGenParameterSpec.Builder(WG_KEY_ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build());return generator.generateKey();}
+    private void writeEncryptedWireGuardConfig(String raw) throws Exception{Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,getWireGuardKey());byte[] iv=cipher.getIV(),encrypted=cipher.doFinal(raw.getBytes(StandardCharsets.UTF_8));try(DataOutputStream out=new DataOutputStream(openFileOutput("wireguard-profile.enc",MODE_PRIVATE))){out.writeInt(iv.length);out.write(iv);out.write(encrypted);}}
+    private String readEncryptedWireGuardConfig() throws Exception{try(FileInputStream file=openFileInput("wireguard-profile.enc");DataInputStream in=new DataInputStream(file);ByteArrayOutputStream encrypted=new ByteArrayOutputStream()){int ivLength=in.readInt();if(ivLength<12||ivLength>16)throw new IllegalStateException("Bad encrypted profile");byte[] iv=new byte[ivLength];in.readFully(iv);byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)encrypted.write(buffer,0,n);Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,getWireGuardKey(),new GCMParameterSpec(128,iv));return new String(cipher.doFinal(encrypted.toByteArray()),StandardCharsets.UTF_8);}catch(java.io.FileNotFoundException e){return null;}}
     private void openProtonVpn(){
         Intent launch=getPackageManager().getLaunchIntentForPackage(PROTON_VPN_PACKAGE);
         if(launch!=null){try{startActivity(launch);Toast.makeText(this,"Connect Proton VPN; Android routes browser traffic through the active system VPN",Toast.LENGTH_LONG).show();return;}catch(Exception ignored){}}
@@ -295,7 +349,7 @@ public class MainActivity extends Activity {
     private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Could not open the link",Toast.LENGTH_SHORT).show();}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.6").setMessage("Native Android browser interface powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private sessions, search engine selection, tracking protection, bookmarks, downloads and native browser controls. Proton VPN is opened as a separate app and provides the system VPN connection.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.7").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes, light and dark appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks, downloads, Proton VPN app shortcut and optional WireGuard tunnel profiles encrypted on this device.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:0xffffffff;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];root.setBackgroundColor(bg);top.setBackgroundColor(panel);address.setTextColor(text);address.setHintTextColor(darkMode?0xffb9bec8:0xff666a73);address.setHint(privateMode?"Private search or website":"Search or enter website");address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));bottom.setBackgroundColor(panel);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(panel);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
     private Button smallButton(String label){Button b=new Button(this);b.setText(label);b.setTextSize(21);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));return b;}

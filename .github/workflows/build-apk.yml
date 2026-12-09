@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-6:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.6'
+  release-v1-3-7:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.7'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.6 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.6 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.7 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.7 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.6 release-apks/*.apk \
+            gh release create v1.3.7 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.6" \
-              --notes "Makes Proton VPN the browser's preferred VPN shortcut. Opens the Proton VPN app when installed, or offers its official Android download and Android VPN settings. The Proton app and Android manage the tunnel; the browser uses the system VPN when active. Includes desktop mode and the GitHub update notice. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.7" \
+              --notes "Adds native WireGuard VPN profile import and connect/disconnect controls using WireGuard's embeddable tunnel library. Imported profile is encrypted with an Android Keystore key and stored privately on device; no profile credentials are committed. Uses Android's VPN consent screen and routes system traffic while the tunnel is connected. Keeps the Proton VPN app shortcut, desktop mode and GitHub update notice. Android 8.0 or newer. This is a debug-signed build."
           fi
