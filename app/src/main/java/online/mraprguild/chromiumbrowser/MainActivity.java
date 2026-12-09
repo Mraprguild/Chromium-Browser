@@ -64,7 +64,8 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.13";
+    private static final String APP_VERSION="1.3.14";
+    private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9"};
     private static final String[] DNS_SECONDARY={"Automatic","8.8.4.4","76.76.10.0","149.112.112.112","208.67.220.220","1.0.0.1","94.140.15.15","185.228.169.9"};
@@ -101,7 +102,8 @@ public class MainActivity extends Activity {
         purgeRetiredTunnelData();
         buildInterface();
         openBrowserSession(null);
-        new Handler(Looper.getMainLooper()).postDelayed(this::checkForUpdate,1800);
+        new Handler(Looper.getMainLooper()).postDelayed(this::showInitialPermissionSetup,900);
+        new Handler(Looper.getMainLooper()).postDelayed(this::checkForUpdate,6500);
     }
 
     private int dnsProviderIndex(String name){for(int i=0;i<DNS_NAMES.length;i++)if(DNS_NAMES[i].equals(name))return i;return 0;}
@@ -234,6 +236,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(requestCode,permissions,results);
+        if(requestCode==REQUEST_INITIAL_SETUP){if(browserPermissionsGranted())showPermissionsReadyDialog();else showPermissionsPartialDialog();return;}
         if(requestCode==4103 && pendingAndroidPermission!=null) {
             boolean ok=results.length>0; for(int result:results) if(result!=PackageManager.PERMISSION_GRANTED) ok=false;
             if(ok) pendingAndroidPermission.grant(); else pendingAndroidPermission.reject();
@@ -458,7 +461,55 @@ public class MainActivity extends Activity {
     private void showBookmarks(){List<String> list=new ArrayList<>(prefs.getStringSet(BOOKMARKS,new LinkedHashSet<>()));if(list.isEmpty()){Toast.makeText(this,"No bookmarks yet",Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle("Bookmarks").setItems(list.toArray(new String[0]),(d,i)->navigate(list.get(i))).setNegativeButton("Close",null).setNeutralButton("Remove all",(d,i)->prefs.edit().remove(BOOKMARKS).apply()).show();}
     private void sharePage(){Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,currentUrl());startActivity(Intent.createChooser(i,"Share page"));}
     private void confirmClearData(){new AlertDialog.Builder(this).setTitle("Clear browsing data?").setMessage("Clear GeckoView website data, cookies, cache, and current session history?").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{if(session!=null)session.close();runtime.getStorageController().clearData(org.mozilla.geckoview.StorageController.ClearFlags.ALL).accept(value->runOnUiThread(()->{openBrowserSession(homePage());Toast.makeText(this,"Browsing data cleared",Toast.LENGTH_SHORT).show();}),error->runOnUiThread(()->Toast.makeText(this,"Could not clear all browser data",Toast.LENGTH_SHORT).show()));}).show();}
-    private void permissionStatus(){String s="Location: "+allowed(Manifest.permission.ACCESS_COARSE_LOCATION)+"\nCamera: "+allowed(Manifest.permission.CAMERA)+"\nMicrophone: "+allowed(Manifest.permission.RECORD_AUDIO)+"\nNotifications: "+(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted")+"\nDownloads: Android Download Manager";new AlertDialog.Builder(this).setTitle("Android permission status").setMessage(s).setPositiveButton("OK",null).show();}
+    private boolean locationPermissionGranted(){
+        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+    }
+    private boolean browserPermissionsGranted(){
+        return locationPermissionGranted()
+            &&checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
+            &&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
+            &&(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED);
+    }
+    private void showInitialPermissionSetup(){
+        if(isFinishing()||prefs.getBoolean("permission_setup_shown",false))return;
+        prefs.edit().putBoolean("permission_setup_shown",true).apply();
+        if(browserPermissionsGranted()){showPermissionsReadyDialog();return;}
+        new AlertDialog.Builder(this).setTitle("Set up browser permissions")
+            .setMessage("Allow location, camera and microphone when you want websites to use them. Notifications can show download and update status. You will still approve sensitive website access in the browser. Android manages downloads with its Download Manager, so no broad file-access permission is needed.")
+            .setPositiveButton("Continue",(d,w)->requestInitialBrowserPermissions())
+            .setNegativeButton("Later",null).show();
+    }
+    private void requestInitialBrowserPermissions(){
+        List<String> needed=new ArrayList<>();
+        if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)needed.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)needed.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)needed.add(Manifest.permission.CAMERA);
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)needed.add(Manifest.permission.RECORD_AUDIO);
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)needed.add(Manifest.permission.POST_NOTIFICATIONS);
+        if(needed.isEmpty())showPermissionsReadyDialog();
+        else requestPermissions(needed.toArray(new String[0]),REQUEST_INITIAL_SETUP);
+    }
+    private void showPermissionsReadyDialog(){
+        new AlertDialog.Builder(this).setTitle("Permissions ready")
+            .setMessage("The requested browser permissions are granted. Websites must still ask before using camera, microphone or location. Downloads are handled by Android Download Manager and do not need broad storage access.")
+            .setPositiveButton("Continue browsing",null).show();
+    }
+    private void showPermissionsPartialDialog(){
+        new AlertDialog.Builder(this).setTitle("Permission choices saved")
+            .setMessage("Some permissions were not granted. The browser can still work, and websites will request camera, microphone or location access when needed. You can change app permissions in Android Settings. Downloads use Android Download Manager and need no broad file permission.")
+            .setPositiveButton("OK",null)
+            .setNeutralButton("App settings",(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}})
+            .show();
+    }
+
+    private void permissionStatus(){
+        String location=locationPermissionGranted()?"allowed":"not granted";
+        String notifications=Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted";
+        String s="Location: "+location+"\nCamera: "+allowed(Manifest.permission.CAMERA)+"\nMicrophone: "+allowed(Manifest.permission.RECORD_AUDIO)+"\nNotifications: "+notifications+"\nDownloads: Android Download Manager (no storage permission required)";
+        new AlertDialog.Builder(this).setTitle("Android permission status").setMessage(s).setPositiveButton("OK",null)
+            .setNeutralButton("App settings",(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}})
+            .show();
+    }
     private String allowed(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED?"allowed":"not granted";}
     private void requestNotifications(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},4104);else Toast.makeText(this,"Notifications are available",Toast.LENGTH_SHORT).show();}
     private void purgeRetiredTunnelData(){
@@ -468,7 +519,7 @@ public class MainActivity extends Activity {
     private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Could not open the link",Toast.LENGTH_SHORT).show();}}
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(Uri.parse(url).getLastPathSegment()==null?"Download":Uri.parse(url).getLastPathSegment());request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();return name==null||name.isEmpty()?"download":name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.13").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes with Android system-matched appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.14").setMessage("Native Android browser powered by Mozilla GeckoView. Includes 30 free themes with Android system-matched appearance, desktop site mode, private browsing, search engines, tracking protection, bookmarks and downloads.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];

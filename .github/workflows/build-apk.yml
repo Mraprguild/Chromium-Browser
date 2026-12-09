@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-13:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.13'
+  release-v1-3-14:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.14'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.13 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.13 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.14 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.14 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.13 release-apks/*.apk \
+            gh release create v1.3.14 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.13" \
-              --notes "Adds an in-app update download flow: Android install permission handoff, ABI-matched APK download and system installer confirmation. Adds the Mraprguild Browser logo to the address bar. Keeps selectable browser DNS providers and the full-height animated settings screen. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.14" \
+              --notes "Adds a first-run permission setup popup for camera, location, microphone and notifications, with a granted confirmation. Downloads use Android Download Manager without broad storage access. Keeps the in-app APK download and Android installer handoff. Keeps selectable browser DNS providers and the full-height animated settings screen. Android 8.0 or newer. This is a debug-signed build."
           fi
