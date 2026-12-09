@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,6 +18,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -52,6 +54,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
+    private static final String APP_VERSION="1.3.4";
     private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search"};
     private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
     private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
@@ -221,7 +224,7 @@ public class MainActivity extends Activity {
                 StringBuilder json=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null)json.append(line);}
                 JSONObject release=new JSONObject(json.toString());String tag=release.optString("tag_name","").trim();
                 if(tag.startsWith("v")||tag.startsWith("V"))tag=tag.substring(1);
-                if(tag.isEmpty()||!isNewerVersion(tag,BuildConfig.VERSION_NAME))return;
+                if(tag.isEmpty()||!isNewerVersion(tag,APP_VERSION))return;
                 String version=tag;String notes=release.optString("body","").trim();
                 runOnUiThread(()->{if(!isFinishing()&&!prefs.getBoolean("update_prompted_"+version,false)){prefs.edit().putBoolean("update_prompted_"+version,true).apply();showUpdateDialog(version,notes);}});
             }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
@@ -231,12 +234,15 @@ public class MainActivity extends Activity {
         try{String[] a=candidate.split("\\."),b=installed.split("\\.");int n=Math.max(a.length,b.length);for(int i=0;i<n;i++){int av=i<a.length?Integer.parseInt(a[i].replaceAll("[^0-9].*$","")):0;int bv=i<b.length?Integer.parseInt(b[i].replaceAll("[^0-9].*$","")):0;if(av>bv)return true;if(av<bv)return false;}}catch(Exception ignored){}return false;
     }
     private void showUpdateDialog(String version,String notes){
-        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(18),dp(8),dp(18),dp(6));
-        TextView badge=new TextView(this);badge.setText("M   Mraprguild Browser  ·  v"+version);badge.setTextSize(16);badge.setTypeface(null,1);badge.setTextColor(ACCENTS[themeIndex]);badge.setPadding(0,dp(4),0,dp(10));content.addView(badge);
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(18),dp(8),dp(18),dp(8));
+        TextView badge=new TextView(this);badge.setText("M   Mraprguild Browser  ·  v"+version);badge.setTextSize(15);badge.setTypeface(null,1);badge.setTextColor(ACCENTS[themeIndex]);badge.setPadding(dp(12),dp(10),dp(12),dp(10));badge.setBackground(roundBackground(darkMode?0xff302027:0xffffeeee,dp(14)));content.addView(badge);
         TextView summary=new TextView(this);summary.setText("A newer public version is available on GitHub.");summary.setTextSize(14);summary.setTextColor(darkMode?Color.WHITE:0xff202124);summary.setPadding(0,0,0,dp(8));content.addView(summary);
-        if(!notes.isEmpty()){TextView detail=new TextView(this);detail.setText(notes);detail.setTextSize(12);detail.setTextColor(darkMode?0xffc4c8d0:0xff555b65);content.addView(detail);}
-        new AlertDialog.Builder(this).setTitle("Browser update available").setView(content).setPositiveButton("View update",(dialog,which)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Mraprguild/Chromium-Browser/releases/tag/v"+version)));}catch(Exception e){Toast.makeText(this,"Could not open the GitHub release",Toast.LENGTH_SHORT).show();}}).setNegativeButton("Later",null).show();
+        if(!notes.isEmpty()){TextView heading=new TextView(this);heading.setText("WHAT'S NEW");heading.setTextSize(11);heading.setTypeface(null,1);heading.setTextColor(ACCENTS[themeIndex]);heading.setPadding(0,dp(12),0,dp(4));content.addView(heading);TextView detail=new TextView(this);detail.setText(notes);detail.setMaxLines(5);detail.setTextSize(12);detail.setTextColor(darkMode?0xffc4c8d0:0xff555b65);content.addView(detail);}
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Browser update available").setView(content).setPositiveButton("View update",(d,which)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Mraprguild/Chromium-Browser/releases/tag/v"+version)));}catch(Exception e){Toast.makeText(this,"Could not open the GitHub release",Toast.LENGTH_SHORT).show();}}).setNegativeButton("Later",null).create();
+        dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENTS[themeIndex]);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(darkMode?0xffc4c8d0:0xff555b65);
+        View surface=dialog.getWindow().getDecorView();surface.setAlpha(0f);surface.setScaleX(.94f);surface.setScaleY(.94f);surface.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(new DecelerateInterpolator()).start();
     }
+    private GradientDrawable roundBackground(int color,int radius){GradientDrawable drawable=new GradientDrawable();drawable.setColor(color);drawable.setCornerRadius(radius);return drawable;}
     private void addMenuTile(LinearLayout parent,String icon,String label,Runnable action){LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(8),dp(12),dp(8),dp(12));tile.setBackgroundColor(darkMode?0xff20232a:0xfff1f3f5);TextView symbol=new TextView(this);symbol.setText(icon);symbol.setTextSize(22);symbol.setGravity(Gravity.CENTER);symbol.setTextColor(ACCENTS[themeIndex]);tile.addView(symbol);TextView title=new TextView(this);title.setText(label);title.setTextSize(12);title.setGravity(Gravity.CENTER);title.setTextColor(darkMode?Color.WHITE:0xff202124);tile.addView(title);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(76),1);lp.setMargins(dp(4),dp(4),dp(4),dp(4));parent.addView(tile,lp);tile.setOnClickListener(v->action.run());}
     private void showSettings(){
         ScrollView scroll=new ScrollView(this); LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(dp(18),dp(6),dp(18),dp(12)); scroll.addView(page);
