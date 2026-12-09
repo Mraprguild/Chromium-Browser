@@ -4,6 +4,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -52,11 +56,12 @@ public class MainActivity extends Activity {
     private static final int REQUEST_DOWNLOAD_STORAGE = 4105;
     private static final int REQUEST_NOTIFICATIONS = 4106;
     private static final String[] ENGINE_NAMES = {"Google", "DuckDuckGo", "Bing", "Brave Search"};
+    private static final String DOWNLOAD_CHANNEL = "browser_downloads";
     private static final String[] AD_HOSTS = {
         "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
         "googletagservices.com", "googletagmanager.com", "adnxs.com", "adform.net", "advertising.com",
         "adsrvr.org", "adroll.com", "criteo.com", "taboola.com", "outbrain.com", "scorecardresearch.com",
-        "ads-twitter.com", "analytics.twitter.com", "pixel.facebook.com", "connect.facebook.net/tr",
+        "ads-twitter.com", "analytics.twitter.com", "pixel.facebook.com",
         "hotjar.com", "segment.io", "mixpanel.com", "branch.io"
     };
 
@@ -237,7 +242,7 @@ public class MainActivity extends Activity {
 
     private String desktopUserAgent() {
         String base = WebSettings.getDefaultUserAgent(this);
-        return base.replaceAll("; wv\).*", ")").replaceAll("\bMobile\b", "").replaceAll("\bAndroid\b", "");
+        return base.replaceAll("; wv\\).*", ")").replaceAll("\\bMobile\\b", "").replaceAll("\\bAndroid\\b", "");
     }
 
     private void navigate(String input) {
@@ -245,7 +250,7 @@ public class MainActivity extends Activity {
         if (value.isEmpty()) return;
         String target;
         if (value.matches("(?i)^[a-z][a-z0-9+.-]*://.*")) target = value;
-        else if (value.matches("(?i)^[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?(/.*)?$")) target = "https://" + value;
+        else if (value.matches("(?i)^[a-z0-9.-]+\\.[a-z]{2,}(:[0-9]+)?(/.*)?$")) target = "https://" + value;
         else {
             try { target = searchUrl() + URLEncoder.encode(value, StandardCharsets.UTF_8.name()); }
             catch (Exception e) { target = homePage(); }
@@ -467,9 +472,29 @@ public class MainActivity extends Activity {
             if (download.userAgent != null) request.addRequestHeader("User-Agent", download.userAgent);
             request.setAllowedOverMetered(true); request.setAllowedOverRoaming(false);
             ((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);
+            postDownloadNotification(filename);
             Toast.makeText(this, "Download started · check Downloads", Toast.LENGTH_SHORT).show();
         } catch (Exception e) { Toast.makeText(this, "Could not start download", Toast.LENGTH_SHORT).show(); }
         finally { pendingDownload = null; }
+    }
+
+    private void postDownloadNotification(String filename) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(new NotificationChannel(DOWNLOAD_CHANNEL, "Browser downloads", NotificationManager.IMPORTANCE_DEFAULT));
+        }
+        Intent downloads = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+        PendingIntent contentIntent = PendingIntent.getActivity(this, 0, downloads, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(this, DOWNLOAD_CHANNEL) : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("Download started")
+            .setContentText(filename)
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true);
+        manager.notify(1, builder.build());
     }
 
     private void requestNotificationPermission() {
@@ -482,14 +507,10 @@ public class MainActivity extends Activity {
 
     private void showPermissionStatus() {
         String status = "Location: " + (hasLocationPermission() ? "allowed at Android level" : "not granted")
-            + "
-Camera: " + granted(Manifest.permission.CAMERA)
-            + "
-Microphone: " + granted(Manifest.permission.RECORD_AUDIO)
-            + "
-Notifications: " + (Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS) ? "allowed" : "not granted")
-            + "
-Downloads: " + (Build.VERSION.SDK_INT > 28 || granted(Manifest.permission.WRITE_EXTERNAL_STORAGE) ? "ready" : "permission requested when needed");
+            + "\\nCamera: " + granted(Manifest.permission.CAMERA)
+            + "\\nMicrophone: " + granted(Manifest.permission.RECORD_AUDIO)
+            + "\\nNotifications: " + (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ? "allowed" : "not granted")
+            + "\\nDownloads: " + (Build.VERSION.SDK_INT > 28 || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED ? "ready" : "permission requested when needed");
         new AlertDialog.Builder(this).setTitle("Permission status").setMessage(status).setPositiveButton("OK", null).show();
     }
 
