@@ -431,8 +431,8 @@ public class MainActivity extends Activity {
             @Override public void onLocationChange(GeckoSession s,String url,List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture) {
                 runOnUiThread(()->{boolean home=url!=null&&"about:blank".equalsIgnoreCase(url)&&homePage().isEmpty();address.setText(home?"":(url==null?"":url));setStartPageVisible(home,true);});
             }
-            @Override public void onCanGoBack(GeckoSession s,boolean value){if(s!=session)return;canBack=value;runOnUiThread(this::updateNavigationControls);}
-            @Override public void onCanGoForward(GeckoSession s,boolean value){if(s!=session)return;canForward=value;runOnUiThread(this::updateNavigationControls);}
+            @Override public void onCanGoBack(GeckoSession s,boolean value){if(s!=session)return;canBack=value;runOnUiThread(MainActivity.this::updateNavigationControls);}
+            @Override public void onCanGoForward(GeckoSession s,boolean value){if(s!=session)return;canForward=value;runOnUiThread(MainActivity.this::updateNavigationControls);}
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s,GeckoSession.NavigationDelegate.LoadRequest request) {
                 Uri link=Uri.parse(request.uri); String scheme=link.getScheme()==null?"":link.getScheme().toLowerCase();
                 // Keep GeckoView start-page navigation internal; ACTION_VIEW would launch Android browser chooser.
