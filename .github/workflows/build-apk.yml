@@ -82,7 +82,7 @@ jobs:
           retention-days: 14
 
   release-v1-3-25:
-    if: needs.build.outputs.release_signing_ready == 'true' && ((github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.25') || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
+    if: needs.build.outputs.release_signing_ready == 'true' && ((github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish Mraprguild Browser v1.3.25')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
     needs: build
     runs-on: ubuntu-latest
     permissions:
