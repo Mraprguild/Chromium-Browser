@@ -44,6 +44,7 @@ import android.widget.LinearLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -76,7 +77,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
-    private static final String DEFAULT_HOME="https://www.google.com";
+    private static final String DEFAULT_HOME="";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
     private static final String APP_VERSION="1.3.21";
     private static final int REQUEST_INITIAL_SETUP=4105;
@@ -99,6 +100,9 @@ public class MainActivity extends Activity {
     private EditText address;
     private ProgressBar progress;
     private LinearLayout root, top, bottom, addressShell;
+    private FrameLayout browserSurface;
+    private ScrollView startPageView;
+    private LinearLayout startPageRoot, startShortcutGrid;
     private TextView privateBadge;
     private Dialog settingsDialog;
     private boolean privateMode, darkMode, canBack, canForward;
@@ -200,12 +204,50 @@ public class MainActivity extends Activity {
         privateBadge=new TextView(this);privateBadge.setText("  PRIVATE BROWSING  ·  session data is not saved  ");privateBadge.setTextSize(11);privateBadge.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(privateBadge,new LinearLayout.LayoutParams(-1,dp(26)));
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);root.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
-        FrameLayout page=new FrameLayout(this);geckoView=new GeckoView(this);page.addView(geckoView,new FrameLayout.LayoutParams(-1,-1));root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+        browserSurface=new FrameLayout(this);geckoView=new GeckoView(this);browserSurface.addView(geckoView,new FrameLayout.LayoutParams(-1,-1));startPageView=new ScrollView(this);startPageView.setFillViewport(true);startPageView.setClipToPadding(false);startPageView.setVerticalScrollBarEnabled(false);startPageRoot=new LinearLayout(this);startPageRoot.setOrientation(LinearLayout.VERTICAL);startPageRoot.setPadding(dp(20),dp(20),dp(20),dp(24));startPageView.addView(startPageRoot);browserSurface.addView(startPageView,new FrameLayout.LayoutParams(-1,-1));root.addView(browserSurface,new LinearLayout.LayoutParams(-1,0,1));renderStartPage();
         bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER);bottom.setPadding(dp(14),dp(2),dp(14),dp(2));
-        bottom.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());bottom.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());bottom.addView(actionButton("⇩",this::showDownloadManager),weight());bottom.addView(actionButton("⌂",()->session.loadUri(homePage())),weight());bottom.addView(actionButton("↻",()->session.reload()),weight());
+        bottom.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());bottom.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());bottom.addView(actionButton("⇩",this::showDownloadManager),weight());bottom.addView(actionButton("⌂",this::goHome),weight());bottom.addView(actionButton("↻",()->session.reload()),weight());
         root.addView(bottom,new LinearLayout.LayoutParams(-1,dp(56)));
         setContentView(root);applyTheme();
     }
+
+    private void renderStartPage(){
+        if(startPageRoot==null)return;startPageRoot.removeAllViews();startPageRoot.setBackground(toolbarArtwork());
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(14),dp(13),dp(14),dp(13));header.setBackground(glassSurface());LinearLayout.LayoutParams headerLp=new LinearLayout.LayoutParams(-1,-2);headerLp.bottomMargin=dp(18);startPageRoot.addView(header,headerLp);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.mipmap.ic_browser);logo.setScaleType(ImageView.ScaleType.CENTER_CROP);header.addView(logo,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(dp(12),0,dp(4),0);TextView appName=new TextView(this);appName.setText("Mraprguild Browser");appName.setTextSize(16);appName.setTypeface(null,1);appName.setTextColor(darkMode?Color.WHITE:0xff202124);identity.addView(appName);TextView tagline=new TextView(this);tagline.setText("A faster place to start browsing");tagline.setTextSize(11);tagline.setTextColor(darkMode?0xffc0c5cf:0xff666d78);LinearLayout.LayoutParams taglineLp=new LinearLayout.LayoutParams(-2,-2);taglineLp.topMargin=dp(2);identity.addView(tagline,taglineLp);header.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        TextClock clock=new TextClock(this);clock.setFormat12Hour("h:mm");clock.setFormat24Hour("HH:mm");clock.setTextSize(14);clock.setTypeface(null,1);clock.setTextColor(ACCENTS[themeIndex]);clock.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);header.addView(clock,new LinearLayout.LayoutParams(-2,dp(42)));
+
+        LinearLayout searchCard=new LinearLayout(this);searchCard.setGravity(Gravity.CENTER_VERTICAL);searchCard.setPadding(dp(15),dp(5),dp(8),dp(5));searchCard.setBackground(glassSurface());LinearLayout.LayoutParams searchLp=new LinearLayout.LayoutParams(-1,dp(58));searchLp.bottomMargin=dp(21);startPageRoot.addView(searchCard,searchLp);
+        TextView searchGlyph=new TextView(this);searchGlyph.setText("⌕");searchGlyph.setTextSize(25);searchGlyph.setTextColor(ACCENTS[themeIndex]);searchGlyph.setGravity(Gravity.CENTER);searchCard.addView(searchGlyph,new LinearLayout.LayoutParams(dp(30),-1));
+        EditText searchInput=new EditText(this);searchInput.setSingleLine(true);searchInput.setTextSize(15);searchInput.setTextColor(darkMode?Color.WHITE:0xff202124);searchInput.setHintTextColor(darkMode?0xffaeb5c1:0xff7b818b);searchInput.setHint("Search or enter an address");searchInput.setPadding(dp(7),0,dp(4),0);searchInput.setBackgroundColor(Color.TRANSPARENT);searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);searchInput.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_SEARCH||(event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER)){String query=searchInput.getText().toString();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchInput.getWindowToken(),0);navigate(query);return true;}return false;});searchCard.addView(searchInput,new LinearLayout.LayoutParams(0,-1,1));
+        TextView go=new TextView(this);go.setText("→");go.setTextSize(20);go.setTypeface(null,1);go.setTextColor(Color.WHITE);go.setGravity(Gravity.CENTER);go.setBackground(roundBackground(ACCENTS[themeIndex],dp(14)));searchCard.addView(go,new LinearLayout.LayoutParams(dp(42),dp(42)));go.setContentDescription("Search");go.setOnClickListener(v->navigate(searchInput.getText().toString()));
+
+        LinearLayout sectionHeader=new LinearLayout(this);sectionHeader.setGravity(Gravity.CENTER_VERTICAL);TextView section=new TextView(this);section.setText("QUICK ACCESS");section.setTextSize(11);section.setTypeface(null,1);section.setLetterSpacing(0.13f);section.setTextColor(darkMode?0xffe7e9ee:0xff434852);sectionHeader.addView(section,new LinearLayout.LayoutParams(0,-2,1));TextView add=new TextView(this);add.setText("＋  Add shortcut");add.setTextSize(12);add.setTypeface(null,1);add.setTextColor(ACCENTS[themeIndex]);add.setPadding(dp(8),dp(5),dp(3),dp(5));sectionHeader.addView(add);add.setOnClickListener(v->showAddHomeShortcut());LinearLayout.LayoutParams sectionLp=new LinearLayout.LayoutParams(-1,-2);sectionLp.bottomMargin=dp(7);startPageRoot.addView(sectionHeader,sectionLp);
+        startShortcutGrid=new LinearLayout(this);startShortcutGrid.setOrientation(LinearLayout.VERTICAL);startPageRoot.addView(startShortcutGrid,new LinearLayout.LayoutParams(-1,-2));populateStartShortcuts();
+
+        LinearLayout security=new LinearLayout(this);security.setGravity(Gravity.CENTER_VERTICAL);security.setPadding(dp(13),dp(10),dp(13),dp(10));security.setBackground(glassSurface());LinearLayout.LayoutParams securityLp=new LinearLayout.LayoutParams(-1,-2);securityLp.topMargin=dp(10);startPageRoot.addView(security,securityLp);TextView shield=new TextView(this);shield.setText("◇");shield.setTextSize(20);shield.setTextColor(ACCENTS[themeIndex]);shield.setGravity(Gravity.CENTER);security.addView(shield,new LinearLayout.LayoutParams(dp(34),dp(34)));LinearLayout securityCopy=new LinearLayout(this);securityCopy.setOrientation(LinearLayout.VERTICAL);securityCopy.setPadding(dp(10),0,0,0);TextView securityTitle=new TextView(this);securityTitle.setText("Browser protection");securityTitle.setTextSize(12);securityTitle.setTypeface(null,1);securityTitle.setTextColor(darkMode?Color.WHITE:0xff202124);securityCopy.addView(securityTitle);TextView securityDetail=new TextView(this);securityDetail.setText(prefs.getBoolean("adblock",true)?"Tracking protection is on · DNS stays under your control":"Tracking protection is off");securityDetail.setTextSize(10);securityDetail.setTextColor(darkMode?0xffb6bdc7:0xff69707a);securityCopy.addView(securityDetail);security.addView(securityCopy,new LinearLayout.LayoutParams(0,-2,1));TextView theme=new TextView(this);theme.setText(THEMES[themeIndex]+"  ›");theme.setTextSize(11);theme.setTextColor(ACCENTS[themeIndex]);security.addView(theme);security.setOnClickListener(v->chooseTheme());
+        TextView footer=new TextView(this);footer.setText("PRIVATE BROWSING IS AVAILABLE FROM THE TOOLS MENU");footer.setTextSize(9);footer.setLetterSpacing(0.06f);footer.setTextColor(darkMode?0xff8f96a1:0xff848b96);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(8),dp(19),dp(8),dp(6));startPageRoot.addView(footer);
+        startPageView.setVisibility(View.GONE);
+    }
+
+    private GradientDrawable glassSurface(){GradientDrawable glass=new GradientDrawable();glass.setColor(darkMode?0xc51a1d24:0xdafcfcfd);glass.setCornerRadius(dp(19));glass.setStroke(dp(1),darkMode?0x55ffffff:0x70ffffff);return glass;}
+    private void populateStartShortcuts(){
+        if(startShortcutGrid==null)return;startShortcutGrid.removeAllViews();ArrayList<String[]> items=new ArrayList<>();items.add(new String[]{"G","Google","https://www.google.com"});items.add(new String[]{"▶","YouTube","https://www.youtube.com"});items.add(new String[]{"f","Facebook","https://www.facebook.com"});items.add(new String[]{"◎","Instagram","https://www.instagram.com"});items.add(new String[]{"⌘","GitHub","https://github.com"});items.add(new String[]{"✉","WhatsApp","https://web.whatsapp.com"});items.add(new String[]{"⇩","Downloads","__downloads__"});items.add(new String[]{"☆","Bookmarks","__bookmarks__"});
+        for(String saved:prefs.getStringSet("home_shortcuts",new LinkedHashSet<>())){String[] parts=saved.split("\\t",2);if(parts.length==2)items.add(new String[]{"↗",parts[0],parts[1],saved});}
+        int index=0;while(index<items.size()){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);startShortcutGrid.addView(row,new LinearLayout.LayoutParams(-1,-2));for(int column=0;column<4&&index<items.size();column++,index++){String[] item=items.get(index);boolean custom=item.length>3;addStartShortcut(row,item[0],item[1],item[2],custom,custom?item[3]:null);}if(index>=items.size()&&(items.size()%4)!=0){for(int c=items.size()%4;c<4;c++)row.addView(new View(this),new LinearLayout.LayoutParams(0,dp(86),1));}}
+        LinearLayout addRow=new LinearLayout(this);addRow.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);startShortcutGrid.addView(addRow,new LinearLayout.LayoutParams(-1,-2));addStartShortcut(addRow,"＋","Add","__add__",false,null);
+    }
+    private void addStartShortcut(LinearLayout row,String icon,String label,String url,boolean custom,String stored){
+        LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);tile.setPadding(dp(3),dp(8),dp(3),dp(5));LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(0,dp(88),1);tileLp.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(tile,tileLp);TextView badge=new TextView(this);badge.setText(icon);badge.setTextSize(17);badge.setTypeface(null,1);badge.setTextColor(ACCENTS[themeIndex]);badge.setGravity(Gravity.CENTER);badge.setBackground(roundBackground(darkMode?0xc6362930:0xcffff0f1,dp(17)));tile.addView(badge,new LinearLayout.LayoutParams(dp(46),dp(46)));TextView name=new TextView(this);name.setText(label);name.setTextSize(10);name.setTextColor(darkMode?0xffeef0f4:0xff30343b);name.setGravity(Gravity.CENTER);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams nameLp=new LinearLayout.LayoutParams(-1,-2);nameLp.topMargin=dp(5);tile.addView(name,nameLp);tile.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(darkMode?0x22ffffff:0x18000000),glassSurface(),null));tile.setOnClickListener(v->{if("__add__".equals(url)){showAddHomeShortcut();return;}if("__downloads__".equals(url)){showDownloadManager();return;}if("__bookmarks__".equals(url)){showBookmarks();return;}navigate(url);});if(custom&&stored!=null)tile.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle("Remove shortcut?").setMessage("Remove "+label+" from quick access?").setNegativeButton("Keep",null).setPositiveButton("Remove",(d,w)->{Set<String> copy=new LinkedHashSet<>(prefs.getStringSet("home_shortcuts",new LinkedHashSet<>()));copy.remove(stored);prefs.edit().putStringSet("home_shortcuts",copy).apply();populateStartShortcuts();}).show();return true;});
+    }
+    private void showAddHomeShortcut(){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(20),dp(5),dp(20),dp(2));EditText label=new EditText(this);label.setSingleLine(true);label.setHint("Shortcut name");form.addView(label);EditText url=new EditText(this);url.setSingleLine(true);url.setHint("https://example.com");url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);form.addView(url);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Add quick access shortcut").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String name=label.getText().toString().trim(),address=url.getText().toString().trim();if(!address.matches("(?i)^[a-z][a-z0-9+.-]*://.*"))address="https://"+address;if(name.isEmpty()){label.setError("Enter a name");return;}if(!isHttps(address)){url.setError("Enter a valid HTTPS website");return;}Set<String> shortcuts=new LinkedHashSet<>(prefs.getStringSet("home_shortcuts",new LinkedHashSet<>()));shortcuts.add(name.replace("\\t"," ")+"\\t"+address);prefs.edit().putStringSet("home_shortcuts",shortcuts).apply();populateStartShortcuts();dialog.dismiss();}));dialog.show();
+    }
+    private void setStartPageVisible(boolean visible,boolean animate){
+        if(startPageView==null)return;int target=visible?View.VISIBLE:View.GONE;if(startPageView.getVisibility()==target)return;if(visible){startPageView.setVisibility(View.VISIBLE);startPageView.bringToFront();startPageView.scrollTo(0,0);if(animate){startPageRoot.setAlpha(0f);startPageRoot.setTranslationY(dp(15));startPageRoot.animate().alpha(1f).translationY(0).setDuration(260).setInterpolator(new DecelerateInterpolator()).start();for(int i=0;i<startPageRoot.getChildCount();i++){View child=startPageRoot.getChildAt(i);child.setAlpha(0f);child.setTranslationY(dp(8));child.animate().alpha(1f).translationY(0).setStartDelay(Math.min(i*35,210)).setDuration(230).setInterpolator(new DecelerateInterpolator()).start();}}}else{startPageView.setVisibility(View.GONE);}
+    }
+    private void goHome(){String home=homePage();if(home.isEmpty())openBrowserSession("about:blank");else if(session!=null)session.loadUri(home);}
 
     private void bindGeckoMediaSession(){
         session.setMediaSessionDelegate(new MediaSession.Delegate(){
@@ -261,7 +303,7 @@ public class MainActivity extends Activity {
         bindGeckoMediaSession();
         session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override public void onLocationChange(GeckoSession s,String url,List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture) {
-                runOnUiThread(()->{ if(url!=null) address.setText(url); });
+                runOnUiThread(()->{boolean home=url!=null&&"about:blank".equalsIgnoreCase(url)&&homePage().isEmpty();address.setText(home?"":(url==null?"":url));setStartPageVisible(home,true);});
             }
             @Override public void onCanGoBack(GeckoSession s,boolean value){canBack=value;}
             @Override public void onCanGoForward(GeckoSession s,boolean value){canForward=value;}
@@ -274,7 +316,7 @@ public class MainActivity extends Activity {
         });
         session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
             @Override public void onProgressChange(GeckoSession s,int value){runOnUiThread(()->{progress.setProgress(value);progress.setVisibility(value>=100?View.GONE:View.VISIBLE);});}
-            @Override public void onPageStart(GeckoSession s,String url){runOnUiThread(()->progress.setVisibility(View.VISIBLE));}
+            @Override public void onPageStart(GeckoSession s,String url){runOnUiThread(()->{if(!"about:blank".equalsIgnoreCase(url))progress.setVisibility(View.VISIBLE);});}
             @Override public void onPageStop(GeckoSession s,boolean success){runOnUiThread(()->progress.setVisibility(View.GONE));}
         });
         session.setContentDelegate(new GeckoSession.ContentDelegate() {
@@ -288,7 +330,8 @@ public class MainActivity extends Activity {
         session.open(runtime); geckoView.setSession(session);
         String target=uri;
         if(target==null && !privateMode && getLastNonConfigurationInstance() instanceof String) target=(String)getLastNonConfigurationInstance();
-        if(target==null) target=homePage();
+        if(target==null||target.trim().isEmpty()) target=homePage().isEmpty()?"about:blank":homePage();
+        setStartPageVisible("about:blank".equalsIgnoreCase(target)&&homePage().isEmpty(),false);
         session.loadUri(target);
     }
 
@@ -524,7 +567,7 @@ public class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         addSettingsSection(content,"GENERAL","Search and page behavior",cardColor,primary,secondary,()->{
             addSettingsAction(cardColor,primary,secondary,"⌕","Search engine",prefs.getString("search_engine","Google"),"Google, DuckDuckGo, Bing, Brave or Gemini Web",this::chooseEngine);
-            addSettingsAction(cardColor,primary,secondary,"⌂","Home page",homePage(),"Page opened from the home button",this::editHome);
+        addSettingsAction(cardColor,primary,secondary,"⌂","Home page",homePage().isEmpty()?"Mraprguild Start Page":homePage(),"Use the animated start page or enter a custom HTTPS URL",this::editHome);
             addSettingsToggle(cardColor,primary,secondary,"▣","Desktop site","Request desktop layout and desktop user agent",prefs.getBoolean("desktop_mode",false),enabled->{prefs.edit().putBoolean("desktop_mode",enabled).apply();reopenCurrent();});
             addSettingsToggle(cardColor,primary,secondary,"</>","JavaScript","Allow websites to run scripts",prefs.getBoolean("javascript",true),enabled->{prefs.edit().putBoolean("javascript",enabled).apply();reopenCurrent();});
             addSettingsToggle(cardColor,primary,secondary,"♫","Background audio","Keep supported web audio playing with lock-screen controls",prefs.getBoolean("background_audio",true),enabled->{prefs.edit().putBoolean("background_audio",enabled).apply();reopenCurrent();});
@@ -548,7 +591,7 @@ public class MainActivity extends Activity {
             addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.21","Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
-        footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();session.loadUri(homePage());}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
+        footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();goHome();}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
         Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);dialog.setContentView(page);dialog.setCancelable(true);settingsDialog=dialog;
         Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(pageColor));window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);window.setStatusBarColor(pageColor);window.setNavigationBarColor(pageColor);window.getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
         back.setOnClickListener(v->dialog.dismiss());dialog.setOnDismissListener(d->{if(settingsDialog==dialog)settingsDialog=null;applyTheme();});
@@ -577,7 +620,7 @@ public class MainActivity extends Activity {
     }
     private void addSettingsRowDivider(LinearLayout card,LinearLayout row,int primary){if(card.getChildCount()>0){View divider=new View(this);divider.setBackgroundColor(darkMode?0xff343841:0xffe7e9ed);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));lp.setMargins(dp(12),0,dp(12),0);card.addView(divider,lp);}card.addView(row);}
     private void chooseEngine(){int checked=0;String current=prefs.getString("search_engine","Google");for(int i=0;i<ENGINES.length;i++)if(ENGINES[i].equals(current))checked=i;new AlertDialog.Builder(this).setTitle("Search engine").setSingleChoiceItems(ENGINES,checked,(d,i)->{prefs.edit().putString("search_engine",ENGINES[i]).apply();d.dismiss();refreshSettingsIfVisible();}).setNegativeButton("Cancel",null).show();}
-    private void editHome(){EditText input=new EditText(this);input.setSingleLine(true);input.setText(homePage());new AlertDialog.Builder(this).setTitle("Home page (HTTPS)").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=input.getText().toString().trim();if(isHttps(value)){prefs.edit().putString("home_page",value).apply();refreshSettingsIfVisible();}else Toast.makeText(this,"Enter a valid HTTPS address",Toast.LENGTH_SHORT).show();}).show();}
+    private void editHome(){EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Blank = Mraprguild start page");input.setText(homePage());new AlertDialog.Builder(this).setTitle("Home page").setMessage("Use the animated start page or enter a custom HTTPS home address.").setView(input).setNegativeButton("Cancel",null).setNeutralButton("Use start page",(d,w)->{prefs.edit().remove("home_page").apply();refreshSettingsIfVisible();goHome();}).setPositiveButton("Save",(d,w)->{String value=input.getText().toString().trim();if(value.isEmpty()){prefs.edit().remove("home_page").apply();refreshSettingsIfVisible();goHome();}else if(isHttps(value)){prefs.edit().putString("home_page",value).apply();refreshSettingsIfVisible();goHome();}else Toast.makeText(this,"Enter a valid HTTPS address",Toast.LENGTH_SHORT).show();}).show();}
     private void chooseTheme(){
         ScrollView scroll=new ScrollView(this);LinearLayout grid=new LinearLayout(this);grid.setOrientation(LinearLayout.VERTICAL);grid.setPadding(dp(14),dp(8),dp(14),dp(14));scroll.addView(grid);
         TextView intro=new TextView(this);intro.setText("Choose a browser interface template. Templates style the address bar and toolbar; system light or dark mode stays automatic.");intro.setTextSize(13);intro.setTextColor(darkMode?0xffc4c8d0:0xff555b65);intro.setPadding(dp(4),dp(4),dp(4),dp(12));grid.addView(intro);
@@ -613,8 +656,8 @@ public class MainActivity extends Activity {
 
     private void togglePrivateMode(){privateMode=!privateMode;prefs.edit().putBoolean("private_mode",privateMode).apply();openBrowserSession(privateMode?homePage():homePage());Toast.makeText(this,privateMode?"Private session started. Your network address is still visible to sites.":"Private session ended",Toast.LENGTH_LONG).show();applyTheme();}
     private void reopenCurrent(){String url=currentUrl();openBrowserSession(url);}
-    private String currentUrl(){return address==null||address.getText().length()==0?homePage():address.getText().toString();}
-    private void saveBookmark(){String url=currentUrl();Set<String> saved=new LinkedHashSet<>(prefs.getStringSet(BOOKMARKS,new LinkedHashSet<>()));saved.add(url);prefs.edit().putStringSet(BOOKMARKS,saved).apply();Toast.makeText(this,"Bookmark saved",Toast.LENGTH_SHORT).show();}
+    private String currentUrl(){return address==null||address.getText().length()==0?(homePage().isEmpty()?"about:blank":homePage()):address.getText().toString();}
+    private void saveBookmark(){String url=currentUrl();if(url.isEmpty()||"about:blank".equalsIgnoreCase(url)){Toast.makeText(this,"Open a page before saving a bookmark",Toast.LENGTH_SHORT).show();return;}Set<String> saved=new LinkedHashSet<>(prefs.getStringSet(BOOKMARKS,new LinkedHashSet<>()));saved.add(url);prefs.edit().putStringSet(BOOKMARKS,saved).apply();Toast.makeText(this,"Bookmark saved",Toast.LENGTH_SHORT).show();}
     private void showBookmarks(){List<String> list=new ArrayList<>(prefs.getStringSet(BOOKMARKS,new LinkedHashSet<>()));if(list.isEmpty()){Toast.makeText(this,"No bookmarks yet",Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle("Bookmarks").setItems(list.toArray(new String[0]),(d,i)->navigate(list.get(i))).setNegativeButton("Close",null).setNeutralButton("Remove all",(d,i)->prefs.edit().remove(BOOKMARKS).apply()).show();}
     private void sharePage(){Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,currentUrl());startActivity(Intent.createChooser(i,"Share page"));}
     private void confirmClearData(){new AlertDialog.Builder(this).setTitle("Clear browsing data?").setMessage("Clear GeckoView website data, cookies, cache, and current session history?").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{if(session!=null)session.close();runtime.getStorageController().clearData(org.mozilla.geckoview.StorageController.ClearFlags.ALL).accept(value->runOnUiThread(()->{openBrowserSession(homePage());Toast.makeText(this,"Browsing data cleared",Toast.LENGTH_SHORT).show();}),error->runOnUiThread(()->Toast.makeText(this,"Could not clear all browser data",Toast.LENGTH_SHORT).show()));}).show();}
@@ -761,6 +804,7 @@ public class MainActivity extends Activity {
         top.getChildAt(0).setBackgroundColor(Color.TRANSPARENT);
         privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);privateBadge.setBackgroundColor(soft);privateBadge.setTextColor(accent);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
         for(int i=0;i<bottom.getChildCount();i++)if(bottom.getChildAt(i) instanceof Button)((Button)bottom.getChildAt(i)).setTextColor(text);
+        if(startPageRoot!=null){boolean show=startPageView.getVisibility()==View.VISIBLE;renderStartPage();startPageView.setVisibility(show?View.VISIBLE:View.GONE);if(show)startPageView.bringToFront();}
         getWindow().setStatusBarColor(panel);getWindow().setNavigationBarColor(bg);getWindow().getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
     private Button smallButton(String label){

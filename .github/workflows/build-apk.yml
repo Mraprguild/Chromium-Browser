@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-21:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.21'
+  release-v1-3-22:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.22'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.21 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.21 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.22 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.22 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.21 release-apks/*.apk \
+            gh release create v1.3.22 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.21" \
-              --notes "Adds live transfer progress to Downloads: percentage, bytes, recent speed estimate, ETA when measurable, and status refresh from Android Download Manager. Keeps the animated grouped More options sheet and native browser interface. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.22" \
+              --notes "Adds a native animated start page inspired by compact mobile browser home screens, with translucent shortcut tiles, search, quick access links, browser protection status, custom shortcuts, and the selected visual theme. Users can keep the built-in start page or set a custom HTTPS home address. Android 8.0 or newer. This is a debug-signed build."
           fi
