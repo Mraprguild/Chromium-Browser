@@ -17,9 +17,8 @@ export default {
     if (request.method === "GET" && requestUrl.pathname === "/health") {
       return json({ ok: true, service: "mraprguild-safe-browsing" });
     }
-    if (request.method !== "POST" || requestUrl.pathname !== "/check") {
-      return json({ error: "not_found" }, 404);
-    }
+    if (requestUrl.pathname !== "/check") return env.ASSETS.fetch(request);
+    if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     if (!env.GOOGLE_SAFE_BROWSING_API_KEY) {
       return json({ error: "backend_not_configured" }, 503);
     }
