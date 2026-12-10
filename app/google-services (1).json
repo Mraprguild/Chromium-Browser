@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "733977835901",
+    "project_id": "mraprguild-browser-35321",
+    "storage_bucket": "mraprguild-browser-35321.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733977835901:android:b4fb45bb49d345597e3414",
+        "android_client_info": {
+          "package_name": "online.mraprguild.chromiumbrowser"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7GFlFFkw0NwY2sajLtXYm5i-BAfTNcbg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
