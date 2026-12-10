@@ -55,6 +55,7 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
+import android.util.LruCache;
 import android.widget.Toast;
 
 import org.mozilla.geckoview.AllowOrDeny;
@@ -71,6 +72,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -83,6 +85,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import org.json.JSONObject;
 import org.json.JSONArray;
@@ -136,6 +140,8 @@ public class MainActivity extends Activity {
     private boolean newsLoading;
     private long newsFetchedAt;
     private String newsError="";
+    private final ExecutorService newsImageExecutor=Executors.newFixedThreadPool(3);
+    private final LruCache<String,Bitmap> newsImageCache=new LruCache<String,Bitmap>(12*1024){@Override protected int sizeOf(String key,Bitmap value){return Math.max(1,value.getByteCount()/1024);}};
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -271,6 +277,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<count;i++){
             JSONObject article=newsArticles.get(i);String headline=article.optString("title","");String summary=article.optString("summary","");String publisher=article.optString("source","News");String date=article.optString("publishedAt","");String url=article.optString("url","");
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(roundBackground(darkMode?0xc51a1d24:0xdafcfcfd,dp(15)));LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.bottomMargin=dp(8);newsContainer.addView(card,cardLp);
+            addNewsImage(card,article.optString("image",""));
             TextView meta=new TextView(this);meta.setText(publisher+(date.isEmpty()?"":"  ·  "+date.replace('T',' ').replace("Z","")));meta.setTextSize(9);meta.setTextColor(ACCENTS[themeIndex]);card.addView(meta);
             TextView headlineView=new TextView(this);headlineView.setText(headline);headlineView.setTextSize(13);headlineView.setTypeface(null,1);headlineView.setTextColor(darkMode?Color.WHITE:0xff202124);headlineView.setPadding(0,dp(4),0,dp(2));card.addView(headlineView);
             if(!summary.isEmpty()){TextView summaryView=new TextView(this);summaryView.setText(summary);summaryView.setTextSize(11);summaryView.setMaxLines(3);summaryView.setEllipsize(android.text.TextUtils.TruncateAt.END);summaryView.setTextColor(darkMode?0xffb8bec9:0xff626874);card.addView(summaryView);}
@@ -278,6 +285,35 @@ public class MainActivity extends Activity {
         }
         TextView attribution=new TextView(this);attribution.setText("Headlines provided by World News API · Tap a story to open its publisher");attribution.setTextSize(9);attribution.setTextColor(darkMode?0xff8f96a1:0xff848b96);attribution.setPadding(dp(3),dp(2),dp(3),dp(8));newsContainer.addView(attribution);
     }
+    private void addNewsImage(LinearLayout card,String imageUrl){
+        FrameLayout frame=new FrameLayout(this);LinearLayout.LayoutParams frameLp=new LinearLayout.LayoutParams(-1,dp(148));frameLp.bottomMargin=dp(9);card.addView(frame,frameLp);
+        GradientDrawable placeholder=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{darkMode?0xff29232b:0xffe4e7eb,darkMode?0xff1a1d24:0xffcfd5dc});placeholder.setCornerRadius(dp(12));
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setBackground(placeholder);image.setClipToOutline(true);frame.addView(image,new FrameLayout.LayoutParams(-1,-1));
+        TextView fallback=new TextView(this);fallback.setText("MRAPRGUILD  •  TOP STORY");fallback.setTextSize(10);fallback.setTypeface(null,1);fallback.setLetterSpacing(0.08f);fallback.setTextColor(darkMode?0xffd4d9e1:0xff626874);fallback.setGravity(Gravity.CENTER);frame.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
+        if(imageUrl==null||imageUrl.isEmpty())return;
+        image.setTag(imageUrl);Bitmap cached=newsImageCache.get(imageUrl);if(cached!=null){image.setImageBitmap(cached);fallback.setVisibility(View.GONE);return;}
+        newsImageExecutor.execute(()->{
+            Bitmap bitmap=downloadNewsImage(imageUrl);if(bitmap==null)return;newsImageCache.put(imageUrl,bitmap);
+            runOnUiThread(()->{if(imageUrl.equals(image.getTag())){image.setImageBitmap(bitmap);fallback.setVisibility(View.GONE);}});
+        });
+    }
+    private Bitmap downloadNewsImage(String imageUrl){
+        HttpURLConnection connection=null;
+        try{
+            URL imageUrlObject=new URL(imageUrl);if(!"https".equalsIgnoreCase(imageUrlObject.getProtocol()))return null;
+            connection=(HttpURLConnection)imageUrlObject.openConnection();connection.setConnectTimeout(7000);connection.setReadTimeout(10000);connection.setInstanceFollowRedirects(true);connection.setRequestProperty("Accept","image/avif,image/webp,image/jpeg,image/png,*/*;q=0.7");
+            if(connection.getResponseCode()!=200||!"https".equalsIgnoreCase(connection.getURL().getProtocol()))return null;
+            String contentType=connection.getContentType();if(contentType==null||!contentType.toLowerCase(java.util.Locale.US).startsWith("image/"))return null;
+            int contentLength=connection.getContentLength();if(contentLength>6*1024*1024)return null;
+            ByteArrayOutputStream output=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int count,total=0;
+            try(InputStream input=connection.getInputStream()){while((count=input.read(buffer))!=-1){total+=count;if(total>6*1024*1024)return null;output.write(buffer,0,count);}}
+            byte[] bytes=output.toByteArray();BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+            if(bounds.outWidth<=0||bounds.outHeight<=0)return null;
+            BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;while(bounds.outWidth/(options.inSampleSize*2)>1280||bounds.outHeight/(options.inSampleSize*2)>900)options.inSampleSize*=2;options.inPreferredConfig=Bitmap.Config.RGB_565;
+            return BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        }catch(Exception ignored){return null;}finally{if(connection!=null)connection.disconnect();}
+    }
+
     private void addNewsMessage(String message,boolean retry){
         TextView empty=new TextView(this);empty.setText(message);empty.setTextSize(11);empty.setTextColor(darkMode?0xffb6bdc7:0xff69707a);empty.setPadding(dp(12),dp(12),dp(12),dp(12));empty.setBackground(roundBackground(darkMode?0x661a1d24:0x66ffffff,dp(14)));newsContainer.addView(empty);
         if(retry){TextView button=new TextView(this);button.setText("Try again");button.setTextSize(11);button.setTypeface(null,1);button.setTextColor(ACCENTS[themeIndex]);button.setGravity(Gravity.RIGHT);button.setPadding(dp(8),dp(8),dp(8),dp(8));button.setOnClickListener(v->loadWorldNews(true));newsContainer.addView(button);}
