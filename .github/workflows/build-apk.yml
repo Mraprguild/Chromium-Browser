@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-18:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.18'
+  release-v1-3-19:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.19'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.18 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.18 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.19 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.19 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.18 release-apks/*.apk \
+            gh release create v1.3.19 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.18" \
-              --notes "Improves Gemini AI Search with in-app per-user API key setup, Google AI Studio access and clearer streaming errors. Keeps GeckoView ad and tracker protection enabled by default and supports optional per-device uBlockDNS DoH entered by each user; no profile URL is included in the public app. Includes the existing 30 browser themes, media and PDF previews, download manager, and browser-only DNS selection. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.19" \
+              --notes "Removes Gemini API-key entry, storage, and API calls. Gemini Web opens in GeckoView without an app API key, and the first launch after upgrade erases legacy Gemini credentials stored by earlier versions. Keeps GeckoView ad and tracker protection enabled by default and supports optional per-device uBlockDNS DoH entered by each user; no profile URL is included in the public app. Android 8.0 or newer. This is a debug-signed build."
           fi

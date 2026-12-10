@@ -75,13 +75,13 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.18";
+    private static final String APP_VERSION="1.3.19";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
     private static final String[] DNS_SECONDARY={"Automatic","8.8.4.4","76.76.10.0","149.112.112.112","208.67.220.220","1.0.0.1","94.140.15.15","185.228.169.9","User configured","Per-device profile"};
     private static final String[] DNS_DOH={"","https://dns.google/dns-query","https://freedns.controld.com/p0","https://dns.quad9.net/dns-query","https://dns.opendns.com/dns-query","https://cloudflare-dns.com/dns-query","https://dns.adguard-dns.com/dns-query","https://doh.cleanbrowsing.org/doh/security-filter/","",""};
-    private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search","Gemini AI"};
+    private static final String[] ENGINES={"Google","DuckDuckGo","Bing","Brave Search","Gemini Web"};
     private static final String[] THEMES={"Crimson","Ruby","Rose","Coral","Amber","Sunset","Gold","Lime","Forest","Emerald","Mint","Teal","Ocean","Cyan","Sky","Azure","Indigo","Violet","Amethyst","Purple","Fuchsia","Magenta","Berry","Slate","Graphite","Silver","Chocolate","Copper","Arctic","Neon"};
     private static final int[] ACCENTS={0xffe53935,0xffd32f2f,0xffec407a,0xffff7043,0xffffa000,0xffff5722,0xffc0a000,0xff8bc34a,0xff2e7d32,0xff00897b,0xff26a69a,0xff009688,0xff1976d2,0xff00acc1,0xff29b6f6,0xff0288d1,0xff3949ab,0xff5e35b1,0xff7e57c2,0xff8e24aa,0xffd81b60,0xffab47bc,0xffad1457,0xff607d8b,0xff455a64,0xff90a4ae,0xff795548,0xffbf6b3b,0xff80cbc4,0xff00e5ff};
 
@@ -108,6 +108,8 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        clearLegacyGeminiApiKey();
+        if("Gemini AI".equals(prefs.getString("search_engine","Google")))prefs.edit().putString("search_engine","Gemini Web").apply();
         registerUpdateDownloadReceiver();
         privateMode=prefs.getBoolean("private_mode",false);
         darkMode=isSystemDarkMode();
@@ -326,12 +328,12 @@ public class MainActivity extends Activity {
         else if(value.matches("(?i)^[a-z0-9.-]+\\.[a-z]{2,}(:[0-9]+)?(/.*)?$"))target="https://"+value;
         else try {
             String query=URLEncoder.encode(value,StandardCharsets.UTF_8.name());
-            if("Gemini AI".equals(prefs.getString("search_engine","Google"))){Intent ai=new Intent(this,GeminiSearchActivity.class);ai.putExtra(GeminiSearchActivity.EXTRA_QUERY,value);startActivity(ai);return;}
+            if("Gemini Web".equals(prefs.getString("search_engine","Google"))){target="https://gemini.google.com/app?q="+query;session.loadUri(target);return;}
             target=searchUrl()+query;
         } catch(Exception e){target=homePage();}
         session.loadUri(target);
     }
-    private String searchUrl(){switch(prefs.getString("search_engine","Google")){case "DuckDuckGo":return "https://duckduckgo.com/?q=";case "Bing":return "https://www.bing.com/search?q=";case "Brave Search":return "https://search.brave.com/search?q=";case "Gemini AI":return "https://gemini.google.com/app";default:return "https://www.google.com/search?q=";}}
+    private String searchUrl(){switch(prefs.getString("search_engine","Google")){case "DuckDuckGo":return "https://duckduckgo.com/?q=";case "Bing":return "https://www.bing.com/search?q=";case "Brave Search":return "https://search.brave.com/search?q=";case "Gemini Web":return "https://gemini.google.com/app?q=";default:return "https://www.google.com/search?q=";}}
     private String homePage(){return prefs.getString("home_page",DEFAULT_HOME);}
     private boolean isHttps(String value){Uri u=Uri.parse(value);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null;}
 
@@ -474,13 +476,12 @@ public class MainActivity extends Activity {
         View separator=new View(this);separator.setBackgroundColor(darkMode?0xff41454e:0xffdfe2e8);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(dp(1),dp(28));sepLp.setMargins(dp(7),0,dp(12),0);header.addView(separator,sepLp);
         TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(24);brand.setTypeface(null,1);brand.setTextColor(accent);brand.setGravity(Gravity.CENTER);header.addView(brand,new LinearLayout.LayoutParams(dp(32),-2));
         TextView title=new TextView(this);title.setText("Settings");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(10);header.addView(title,titleLp);
-        TextView version=new TextView(this);version.setText("1.3.18");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
+        TextView version=new TextView(this);version.setText("1.3.19");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
         page.addView(header,new LinearLayout.LayoutParams(-1,dp(62)));
         android.widget.FrameLayout progressFrame=new android.widget.FrameLayout(this);progressFrame.setBackground(roundBackground(darkMode?0xff343841:0xffe1e4e9,dp(4)));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(4));progressLp.setMargins(dp(18),dp(10),dp(18),dp(8));page.addView(progressFrame,progressLp);View progressMark=new View(this);progressMark.setBackground(roundBackground(accent,dp(4)));android.widget.FrameLayout.LayoutParams markLp=new android.widget.FrameLayout.LayoutParams(0,-1,Gravity.LEFT);progressFrame.addView(progressMark,markLp);progressFrame.post(()->{android.view.ViewGroup.LayoutParams lp=progressMark.getLayoutParams();lp.width=progressFrame.getWidth()/2;progressMark.setLayoutParams(lp);});
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         addSettingsSection(content,"GENERAL","Search and page behavior",cardColor,primary,secondary,()->{
-            addSettingsAction(cardColor,primary,secondary,"⌕","Search engine",prefs.getString("search_engine","Google"),"Google, DuckDuckGo, Bing, Brave or Gemini AI",this::chooseEngine);
-            addSettingsAction(cardColor,primary,secondary,"✦","Gemini AI key",GeminiKeyStore.hasKey(this)?"Configured":"Set up","Encrypted on this device; used for live Gemini Search",this::manageGeminiKey);
+            addSettingsAction(cardColor,primary,secondary,"⌕","Search engine",prefs.getString("search_engine","Google"),"Google, DuckDuckGo, Bing, Brave or Gemini Web",this::chooseEngine);
             addSettingsAction(cardColor,primary,secondary,"⌂","Home page",homePage(),"Page opened from the home button",this::editHome);
             addSettingsToggle(cardColor,primary,secondary,"▣","Desktop site","Request desktop layout and desktop user agent",prefs.getBoolean("desktop_mode",false),enabled->{prefs.edit().putBoolean("desktop_mode",enabled).apply();reopenCurrent();});
             addSettingsToggle(cardColor,primary,secondary,"</>","JavaScript","Allow websites to run scripts",prefs.getBoolean("javascript",true),enabled->{prefs.edit().putBoolean("javascript",enabled).apply();reopenCurrent();});
@@ -502,7 +503,7 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"DOWNLOADS & STORAGE","Files saved on your device",cardColor,primary,secondary,()->{
             addSettingsAction(cardColor,primary,secondary,"⇩","Downloads","Download history","Files save to Download/Mraprguild Browser; tap a row to preview",this::showDownloadManager);
-            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.18","Browser engine and app details",this::showAbout);
+            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.19","Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
         footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();session.loadUri(homePage());}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -556,10 +557,9 @@ public class MainActivity extends Activity {
         BitmapDrawable art=new BitmapDrawable(getResources(),bitmap);art.setGravity(Gravity.FILL);ColorDrawable tint=new ColorDrawable(darkMode?0x990b0d12:0x66ffffff);return new LayerDrawable(new Drawable[]{art,tint});
     }
     private int blendColor(int base,int accent){int r=(Color.red(base)*3+Color.red(accent))/4,g=(Color.green(base)*3+Color.green(accent))/4,b=(Color.blue(base)*3+Color.blue(accent))/4;return Color.rgb(r,g,b);}
-    private void manageGeminiKey(){
-        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Paste your Gemini API key");input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Gemini Search setup").setMessage("Create a key in Google AI Studio. The app encrypts it with Android Keystore and sends it to Google only when you use Gemini AI Search. Google may apply API quotas or charges.").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Save securely",(d,w)->{String key=input.getText().toString().trim();try{if(key.isEmpty())throw new IllegalArgumentException();GeminiKeyStore.save(this,key);refreshSettingsIfVisible();Toast.makeText(this,"Gemini key encrypted on this device",Toast.LENGTH_LONG).show();}catch(Exception e){Toast.makeText(this,"Could not save that Gemini API key",Toast.LENGTH_LONG).show();}});
-        if(GeminiKeyStore.hasKey(this))builder.setNeutralButton("Remove key",(d,w)->{GeminiKeyStore.clear(this);refreshSettingsIfVisible();});builder.show();
+    private void clearLegacyGeminiApiKey(){
+        getSharedPreferences("gemini_secure",MODE_PRIVATE).edit().clear().commit();
+        try{KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);if(store.containsAlias("mraprguild_gemini_aes"))store.deleteEntry("mraprguild_gemini_aes");}catch(Exception ignored){}
     }
     private void addThemeTile(LinearLayout row,int index,AlertDialog dialog){
         LinearLayout tile=new LinearLayout(this);tile.setGravity(Gravity.CENTER_VERTICAL);tile.setPadding(dp(10),dp(8),dp(8),dp(8));tile.setBackground(roundBackground(darkMode?0xff20232a:Color.WHITE,dp(16)));
@@ -666,7 +666,7 @@ public class MainActivity extends Activity {
 
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(requestTitle(url));request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setAllowedOverMetered(true);request.setAllowedOverRoaming(true);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"Mraprguild Browser/"+requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();if(name==null||name.trim().isEmpty())name="download";name=name.replaceAll("[\\\\/:*?\"<>|]","_");return name.length()>140?name.substring(name.length()-140):name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.18").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini live web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.19").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini Web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];
