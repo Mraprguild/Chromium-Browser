@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.19";
+    private static final String APP_VERSION="1.3.20";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -338,13 +338,46 @@ public class MainActivity extends Activity {
     private boolean isHttps(String value){Uri u=Uri.parse(value);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null;}
 
     private void showMenu() {
-        ScrollView scroll=new ScrollView(this); LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(14),dp(4),dp(14),dp(10)); scroll.addView(panel);
-        TextView intro=new TextView(this); intro.setText("Mraprguild Browser  ·  Browser tools"); intro.setTextSize(14); intro.setTextColor(ACCENTS[themeIndex]); intro.setPadding(dp(4),dp(8),dp(4),dp(12)); panel.addView(intro);
-        Runnable[] actions={this::showSettings,this::showDownloadManager,this::showBookmarks,this::saveBookmark,this::togglePrivateMode,this::sharePage,()->session.reload(),this::chooseTheme,this::permissionStatus,this::confirmClearData,this::showAbout};
-        String[] icons={"⚙","⇩","☆","＋","◉","↗","↻","◐","●","⌫","ⓘ"};
-        String[] labels={"Settings","Downloads","Bookmarks","Add bookmark",privateMode?"Private: On":"Private browsing","Share page","Reload page","Themes","Site permissions","Clear browsing data","About browser"};
-        for(int i=0;i<labels.length;i+=2){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);panel.addView(row,new LinearLayout.LayoutParams(-1,-2));addMenuTile(row,icons[i],labels[i],actions[i]);if(i+1<labels.length)addMenuTile(row,icons[i+1],labels[i+1],actions[i+1]);}
-        new AlertDialog.Builder(this).setTitle("More options").setView(scroll).setNegativeButton("Close",null).show();
+        int surface=darkMode?0xff17191f:0xfff7f8fa;
+        int card=darkMode?0xff22252d:Color.WHITE;
+        int primary=darkMode?0xfff5f6f8:0xff202124;
+        int secondary=darkMode?0xffaeb5c1:0xff666d78;
+        Dialog menu=new Dialog(this);menu.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout sheet=new LinearLayout(this);sheet.setOrientation(LinearLayout.VERTICAL);sheet.setPadding(dp(18),dp(8),dp(18),dp(12));
+        GradientDrawable sheetBg=new GradientDrawable();sheetBg.setColor(surface);sheetBg.setCornerRadii(new float[]{dp(28),dp(28),dp(28),dp(28),0,0,0,0});sheet.setBackground(sheetBg);
+        View handle=new View(this);handle.setBackground(roundBackground(darkMode?0xff565b66:0xffc7cbd3,dp(4)));LinearLayout.LayoutParams handleLp=new LinearLayout.LayoutParams(dp(38),dp(4));handleLp.gravity=Gravity.CENTER;handleLp.topMargin=dp(4);handleLp.bottomMargin=dp(12);sheet.addView(handle,handleLp);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(4),dp(3),dp(2),dp(14));
+        LinearLayout brandMark=new LinearLayout(this);brandMark.setGravity(Gravity.CENTER);brandMark.setBackground(roundBackground(darkMode?0xff402329:0xffffe6e7,dp(17)));TextView mark=new TextView(this);mark.setText("M");mark.setTextSize(18);mark.setTypeface(null,1);mark.setTextColor(ACCENTS[themeIndex]);brandMark.addView(mark);header.addView(brandMark,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);heading.setPadding(dp(12),0,0,0);TextView title=new TextView(this);title.setText("Browser tools");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);heading.addView(title);TextView subtitle=new TextView(this);subtitle.setText("Quick access to your browser");subtitle.setTextSize(12);subtitle.setTextColor(secondary);heading.addView(subtitle);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        Button close=smallButton("×");close.setTextSize(26);close.setContentDescription("Close browser tools");header.addView(close,new LinearLayout.LayoutParams(dp(42),dp(42)));sheet.addView(header);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        addMenuSectionLabel(content,"QUICK ACCESS",secondary);
+        addMenuRow(content,menu,card,primary,secondary,"⚙","Settings","Search, privacy and browser preferences",this::showSettings);
+        addMenuRow(content,menu,card,primary,secondary,"⇩","Downloads","Recent files and download progress",this::showDownloadManager);
+        addMenuRow(content,menu,card,primary,secondary,"◐","Themes and backgrounds","30 styles and custom artwork",this::chooseTheme);
+        addMenuSectionLabel(content,"PAGES & BOOKMARKS",secondary);
+        addMenuRow(content,menu,card,primary,secondary,"☆","Bookmarks","Open saved pages",this::showBookmarks);
+        addMenuRow(content,menu,card,primary,secondary,"＋","Add bookmark","Save the current page",this::saveBookmark);
+        addMenuRow(content,menu,card,primary,secondary,"↗","Share page","Send the current page to another app",this::sharePage);
+        addMenuRow(content,menu,card,primary,secondary,"↻","Reload page","Refresh the current website",()->{if(session!=null)session.reload();});
+        addMenuSectionLabel(content,"PRIVACY & APP",secondary);
+        addMenuRow(content,menu,card,primary,secondary,"◉",privateMode?"Private browsing: On":"Private browsing","Open a reduced-persistence session",this::togglePrivateMode);
+        addMenuRow(content,menu,card,primary,secondary,"●","Site permissions","Review camera, microphone and location access",this::permissionStatus);
+        addMenuRow(content,menu,card,primary,secondary,"⌫","Clear browsing data","Remove saved site data and session history",this::confirmClearData);
+        addMenuRow(content,menu,card,primary,secondary,"ⓘ","About Mraprguild Browser","App version and browser engine",this::showAbout);
+        TextView footer=new TextView(this);footer.setText("MRAPRGUILD BROWSER  ·  VERSION "+APP_VERSION.toUpperCase(java.util.Locale.ROOT));footer.setTextSize(10);footer.setLetterSpacing(0.08f);footer.setTextColor(secondary);footer.setGravity(Gravity.CENTER);footer.setPadding(0,dp(14),0,dp(3));content.addView(footer);
+        menu.setContentView(sheet);menu.setCancelable(true);
+        Window window=menu.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);android.view.WindowManager.LayoutParams attrs=window.getAttributes();attrs.width=-1;attrs.height=(int)(getResources().getDisplayMetrics().heightPixels*0.88f);attrs.gravity=Gravity.BOTTOM;attrs.dimAmount=0.56f;window.setAttributes(attrs);window.setStatusBarColor(surface);window.setNavigationBarColor(surface);window.getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
+        menu.show();if(window!=null)window.setLayout(-1,(int)(getResources().getDisplayMetrics().heightPixels*0.88f));sheet.setAlpha(0f);sheet.setTranslationY(dp(24));sheet.animate().alpha(1f).translationY(0).setDuration(230).setInterpolator(new DecelerateInterpolator()).start();
+        for(int i=0;i<content.getChildCount();i++){View child=content.getChildAt(i);child.setAlpha(0f);child.setTranslationY(dp(8));child.animate().alpha(1f).translationY(0).setStartDelay(Math.min(i*18,260)).setDuration(210).setInterpolator(new DecelerateInterpolator()).start();}
+    }
+
+    private void addMenuSectionLabel(LinearLayout parent,String label,int color){TextView heading=new TextView(this);heading.setText(label);heading.setTextSize(10);heading.setTypeface(null,1);heading.setLetterSpacing(0.12f);heading.setTextColor(color);heading.setPadding(dp(5),dp(14),dp(5),dp(7));parent.addView(heading);}
+    private void addMenuRow(LinearLayout parent,Dialog menu,int card,int primary,int secondary,String icon,String title,String detail,Runnable action){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(11),dp(8),dp(12),dp(8));GradientDrawable bg=new GradientDrawable();bg.setColor(card);bg.setCornerRadius(dp(17));bg.setStroke(dp(1),darkMode?0xff30343d:0xffe8eaf0);row.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(darkMode?0x22ffffff:0x16000000),bg,null));LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,dp(66));rowLp.bottomMargin=dp(6);parent.addView(row,rowLp);
+        TextView glyph=new TextView(this);glyph.setText(icon);glyph.setTextSize(19);glyph.setGravity(Gravity.CENTER);glyph.setTextColor(ACCENTS[themeIndex]);glyph.setBackground(roundBackground(darkMode?0xff3b252b:0xffffeaeb,dp(14)));row.addView(glyph,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(12),0,dp(8),0);TextView name=new TextView(this);name.setText(title);name.setTextSize(14);name.setTypeface(null,1);name.setTextColor(primary);name.setSingleLine(true);copy.addView(name);TextView caption=new TextView(this);caption.setText(detail);caption.setTextSize(11);caption.setTextColor(secondary);caption.setSingleLine(true);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams captionLp=new LinearLayout.LayoutParams(-1,-2);captionLp.topMargin=dp(2);copy.addView(caption,captionLp);row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=new TextView(this);arrow.setText("›");arrow.setTextSize(23);arrow.setTextColor(secondary);arrow.setGravity(Gravity.CENTER);row.addView(arrow,new LinearLayout.LayoutParams(dp(22),dp(38)));
+        row.setContentDescription(title+". "+detail);row.setOnClickListener(v->{menu.dismiss();new Handler(Looper.getMainLooper()).postDelayed(action,90);});
     }
     private void checkForUpdate(){
         new Thread(()->{
@@ -476,7 +509,7 @@ public class MainActivity extends Activity {
         View separator=new View(this);separator.setBackgroundColor(darkMode?0xff41454e:0xffdfe2e8);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(dp(1),dp(28));sepLp.setMargins(dp(7),0,dp(12),0);header.addView(separator,sepLp);
         TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(24);brand.setTypeface(null,1);brand.setTextColor(accent);brand.setGravity(Gravity.CENTER);header.addView(brand,new LinearLayout.LayoutParams(dp(32),-2));
         TextView title=new TextView(this);title.setText("Settings");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(10);header.addView(title,titleLp);
-        TextView version=new TextView(this);version.setText("1.3.19");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
+        TextView version=new TextView(this);version.setText("1.3.20");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
         page.addView(header,new LinearLayout.LayoutParams(-1,dp(62)));
         android.widget.FrameLayout progressFrame=new android.widget.FrameLayout(this);progressFrame.setBackground(roundBackground(darkMode?0xff343841:0xffe1e4e9,dp(4)));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(4));progressLp.setMargins(dp(18),dp(10),dp(18),dp(8));page.addView(progressFrame,progressLp);View progressMark=new View(this);progressMark.setBackground(roundBackground(accent,dp(4)));android.widget.FrameLayout.LayoutParams markLp=new android.widget.FrameLayout.LayoutParams(0,-1,Gravity.LEFT);progressFrame.addView(progressMark,markLp);progressFrame.post(()->{android.view.ViewGroup.LayoutParams lp=progressMark.getLayoutParams();lp.width=progressFrame.getWidth()/2;progressMark.setLayoutParams(lp);});
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -503,7 +536,7 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"DOWNLOADS & STORAGE","Files saved on your device",cardColor,primary,secondary,()->{
             addSettingsAction(cardColor,primary,secondary,"⇩","Downloads","Download history","Files save to Download/Mraprguild Browser; tap a row to preview",this::showDownloadManager);
-            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.19","Browser engine and app details",this::showAbout);
+            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.20","Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
         footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();session.loadUri(homePage());}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -666,7 +699,7 @@ public class MainActivity extends Activity {
 
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(requestTitle(url));request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setAllowedOverMetered(true);request.setAllowedOverRoaming(true);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"Mraprguild Browser/"+requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();if(name==null||name.trim().isEmpty())name="download";name=name.replaceAll("[\\\\/:*?\"<>|]","_");return name.length()>140?name.substring(name.length()-140):name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.19").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini Web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.20").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini Web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];

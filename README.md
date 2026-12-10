@@ -7,7 +7,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Embedded GeckoView engine with native Android address bar, navigation controls and menus
 - 30 selectable browser interface templates with branded visual previews: Crimson, Ruby, Rose, Coral, Amber, Sunset, Gold, Lime, Forest, Emerald, Mint, Teal, Ocean, Cyan, Sky, Azure, Indigo, Violet, Amethyst, Purple, Fuchsia, Magenta, Berry, Slate, Graphite, Silver, Chocolate, Copper, Arctic and Neon
 - Light or dark appearance automatically follows Android system appearance
-- Native browser toolbar with a branded address bar, compact navigation bar, and visual browser tools grid; the extra shortcuts strip and duplicate bottom menu have been removed
+- Native browser toolbar with a branded address bar and compact navigation; the More options sheet uses grouped Android-style rows, crimson icons, and lightweight entrance animations
 - Grouped detailed settings for browser behavior, privacy, appearance, Android permissions and downloads
 - Search engine selection: Google, DuckDuckGo, Bing, Brave Search and Gemini Web (opens Gemini in GeckoView; no API key required by this app)
 - Home page setting, bookmarks, share, back, forward, home, refresh and search/address navigation
@@ -29,7 +29,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.19 release removes Gemini API-key entry and API calls completely. Gemini Web opens in the native GeckoView browser without an API key, and upgrading clears the legacy Gemini key and Android Keystore alias stored by earlier versions. The uBlockDNS DoH setting remains optional and user-specific; no profile URL is bundled in the public app. GeckoView tracking protection remains enabled by default. Earlier browser features remain: Gemini Web, media/PDF previews, a dedicated browser download folder and centered download shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
+The public v1.3.20 release redesigns the More options panel as a grouped, animated Android-style tools sheet with crimson accents. The v1.3.19 release removed Gemini API-key entry and API calls completely. Gemini Web opens in the native GeckoView browser without an API key, and upgrading clears the legacy Gemini key and Android Keystore alias stored by earlier versions. The uBlockDNS DoH setting remains optional and user-specific; no profile URL is bundled in the public app. GeckoView tracking protection remains enabled by default. Earlier browser features remain: Gemini Web, media/PDF previews, a dedicated browser download folder and centered download shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -47,7 +47,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.19`
+- Version: `1.3.20`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
