@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.25";
+    private static final String APP_VERSION="1.3.26";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -733,10 +733,27 @@ public class MainActivity extends Activity {
         if(isFinishing()||prefs.getBoolean("permission_setup_shown",false))return;
         prefs.edit().putBoolean("permission_setup_shown",true).apply();
         if(browserPermissionsGranted()){showPermissionsReadyDialog();return;}
-        new AlertDialog.Builder(this).setTitle("Set up browser permissions")
-            .setMessage("Allow location, camera and microphone when you want websites to use them. Notifications can show download and update status. You will still approve sensitive website access in the browser. Android manages downloads with its Download Manager, so no broad file-access permission is needed.")
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(20),dp(4),dp(20),dp(4));
+        TextView intro=new TextView(this);intro.setText("Choose the browser permissions you want to enable. Android will show its own permission prompt, and websites must still ask before using sensitive features.");intro.setTextSize(14);intro.setTextColor(darkMode?0xffc8cbd3:0xff626773);intro.setLineSpacing(dp(3),1f);content.addView(intro);
+        ScrollView list=new ScrollView(this);list.setFillViewport(false);list.setVerticalScrollBarEnabled(false);LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams listLp=new LinearLayout.LayoutParams(-1,dp(280));listLp.topMargin=dp(10);list.addView(rows);content.addView(list,listLp);
+        addPermissionSummaryRow(rows,"⌖","Location","Share your location with sites only after their prompt.",locationPermissionGranted()?"Allowed":"Ask when needed");
+        addPermissionSummaryRow(rows,"◉","Camera","Use camera for websites you choose.",allowed(Manifest.permission.CAMERA));
+        addPermissionSummaryRow(rows,"♩","Microphone","Use microphone for websites you choose.",allowed(Manifest.permission.RECORD_AUDIO));
+        addPermissionSummaryRow(rows,"♧","Notifications","Show download and browser update status.",Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED?"Allowed":"Optional");
+        addPermissionSummaryRow(rows,"⇩","Files & downloads","Downloads are saved by Android Download Manager. No broad storage access is needed.","System managed");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Browser permissions")
+            .setView(content)
             .setPositiveButton("Continue",(d,w)->requestInitialBrowserPermissions())
-            .setNegativeButton("Later",null).show();
+            .setNegativeButton("Not now",null).create();
+        dialog.show();
+    }
+    private void addPermissionSummaryRow(LinearLayout list,String icon,String title,String detail,String status){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(11),dp(9),dp(11),dp(9));row.setBackground(roundBackground(darkMode?0xff252832:0xfff2f3f6,dp(15)));LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);rowLp.bottomMargin=dp(7);list.addView(row,rowLp);
+        TextView symbol=new TextView(this);symbol.setText(icon);symbol.setTextSize(20);symbol.setTextColor(ACCENTS[themeIndex]);symbol.setGravity(Gravity.CENTER);symbol.setBackground(roundBackground(darkMode?0xff382a31:0xffffe9ec,dp(13)));row.addView(symbol,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(10),0,0,0);row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        TextView name=new TextView(this);name.setText(title);name.setTextSize(13);name.setTypeface(null,1);name.setTextColor(darkMode?Color.WHITE:0xff202124);copy.addView(name);
+        TextView info=new TextView(this);info.setText(detail);info.setTextSize(10);info.setTextColor(darkMode?0xffb6bdc7:0xff6b7079);info.setPadding(0,dp(2),0,0);copy.addView(info);
+        TextView state=new TextView(this);state.setText(status);state.setTextSize(9);state.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);state.setTextColor(ACCENTS[themeIndex]);row.addView(state,new LinearLayout.LayoutParams(dp(78),-2));
     }
     private void requestInitialBrowserPermissions(){
         List<String> needed=new ArrayList<>();
