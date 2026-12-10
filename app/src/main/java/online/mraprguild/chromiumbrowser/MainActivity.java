@@ -85,12 +85,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.27";
+    private static final String NEWS_BACKEND_URL="https://mraprguild-safe-browsing.mraprguild-cloud-sync.workers.dev/news";
+    private static final String APP_VERSION="1.3.28";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -129,6 +131,11 @@ public class MainActivity extends Activity {
     private Runnable downloadsRefreshTask;
     private final Map<Long,DownloadProgressRow> downloadRows=new LinkedHashMap<>();
     private final Map<String,Bitmap> shortcutFaviconCache=new LinkedHashMap<>();
+    private LinearLayout newsContainer;
+    private final List<JSONObject> newsArticles=new ArrayList<>();
+    private boolean newsLoading;
+    private long newsFetchedAt;
+    private String newsError="";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -228,8 +235,52 @@ public class MainActivity extends Activity {
         LinearLayout sectionHeader=new LinearLayout(this);sectionHeader.setGravity(Gravity.CENTER_VERTICAL);TextView section=new TextView(this);section.setText("QUICK ACCESS");section.setTextSize(11);section.setTypeface(null,1);section.setLetterSpacing(0.13f);section.setTextColor(darkMode?0xffe7e9ee:0xff434852);sectionHeader.addView(section,new LinearLayout.LayoutParams(0,-2,1));TextView add=new TextView(this);add.setText("＋  Add shortcut");add.setTextSize(12);add.setTypeface(null,1);add.setTextColor(ACCENTS[themeIndex]);add.setPadding(dp(8),dp(5),dp(3),dp(5));sectionHeader.addView(add);add.setOnClickListener(v->showAddHomeShortcut());LinearLayout.LayoutParams sectionLp=new LinearLayout.LayoutParams(-1,-2);sectionLp.bottomMargin=dp(7);startPageRoot.addView(sectionHeader,sectionLp);
         startShortcutGrid=new LinearLayout(this);startShortcutGrid.setOrientation(LinearLayout.VERTICAL);startPageRoot.addView(startShortcutGrid,new LinearLayout.LayoutParams(-1,-2));populateStartShortcuts();
 
+        newsContainer=new LinearLayout(this);newsContainer.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams newsLp=new LinearLayout.LayoutParams(-1,-2);newsLp.topMargin=dp(16);startPageRoot.addView(newsContainer,newsLp);loadWorldNews(false);
         TextView footer=new TextView(this);footer.setText("PRIVATE BROWSING IS AVAILABLE FROM THE TOOLS MENU");footer.setTextSize(9);footer.setLetterSpacing(0.06f);footer.setTextColor(darkMode?0xff8f96a1:0xff848b96);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(8),dp(12),dp(8),dp(6));startPageRoot.addView(footer);
         startPageView.setVisibility(View.GONE);
+    }
+
+    private void loadWorldNews(boolean force){
+        if(newsContainer==null)return;
+        if(newsLoading){renderWorldNewsContent();return;}
+        if(!force&&newsFetchedAt>0&&System.currentTimeMillis()-newsFetchedAt<30*60*1000L){renderWorldNewsContent();return;}
+        newsLoading=true;newsError="";renderWorldNewsContent();
+        new Thread(()->{
+            HttpURLConnection connection=null;ArrayList<JSONObject> found=new ArrayList<>();String error="";
+            try{
+                String endpoint=prefs.getString("news_backend_url",NEWS_BACKEND_URL).trim();
+                if(!isHttps(endpoint))throw new IllegalArgumentException("news_backend_invalid");
+                connection=(HttpURLConnection)new URL(endpoint).openConnection();connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(9000);connection.setRequestProperty("Accept","application/json");
+                int status=connection.getResponseCode();InputStream stream=status>=200&&status<300?connection.getInputStream():connection.getErrorStream();
+                StringBuilder body=new StringBuilder();if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null&&body.length()<500000)body.append(line);}
+                if(status<200||status>=300){JSONObject failure=new JSONObject(body.toString());String code=failure.optString("error","");if(status==503||"worldnews_not_configured".equals(code))error="Add the WorldNewsAPI key to the Cloudflare Worker secret WORLDNEWS_API_KEY.";else if(status==402)error="The WorldNewsAPI daily quota has been reached.";else if(status==401||status==403)error="The WorldNewsAPI key was rejected. Check the Cloudflare Worker secret.";else error="News service returned HTTP "+status+".";}
+                else{JSONObject response=new JSONObject(body.toString());JSONArray articles=response.optJSONArray("articles");if(articles!=null)for(int i=0;i<articles.length();i++){JSONObject article=articles.optJSONObject(i);if(article!=null&&!article.optString("title","").isEmpty()&&!article.optString("url","").isEmpty())found.add(article);}}
+            }catch(Exception e){if(error.isEmpty())error="News is temporarily unavailable. Check the Cloudflare Worker connection.";}
+            finally{if(connection!=null)connection.disconnect();}
+            final String finalError=error;runOnUiThread(()->{newsLoading=false;newsError=finalError;if(finalError.isEmpty()){newsArticles.clear();newsArticles.addAll(found);newsFetchedAt=System.currentTimeMillis();}renderWorldNewsContent();});
+        },"mraprguild-world-news").start();
+    }
+    private void renderWorldNewsContent(){
+        if(newsContainer==null)return;newsContainer.removeAllViews();
+        LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);TextView title=new TextView(this);title.setText("TOP STORIES");title.setTextSize(14);title.setTypeface(null,1);title.setLetterSpacing(0.06f);title.setTextColor(darkMode?Color.WHITE:0xff202124);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));TextView refresh=new TextView(this);refresh.setText(newsLoading?"LOADING…":"↻  REFRESH");refresh.setTextSize(10);refresh.setTypeface(null,1);refresh.setTextColor(ACCENTS[themeIndex]);refresh.setPadding(dp(8),dp(7),dp(2),dp(7));refresh.setOnClickListener(v->loadWorldNews(true));heading.addView(refresh);newsContainer.addView(heading);
+        TextView source=new TextView(this);source.setText("India · English  ·  World News API");source.setTextSize(10);source.setTextColor(darkMode?0xffaeb5c1:0xff737985);source.setPadding(0,dp(2),0,dp(8));newsContainer.addView(source);
+        if(newsLoading&&newsArticles.isEmpty()){addNewsMessage("Loading today’s top stories…",false);return;}
+        if(!newsError.isEmpty()){addNewsMessage(newsError,true);return;}
+        if(newsArticles.isEmpty()){addNewsMessage("No top stories are available right now.",true);return;}
+        int count=Math.min(newsArticles.size(),8);
+        for(int i=0;i<count;i++){
+            JSONObject article=newsArticles.get(i);String headline=article.optString("title","");String summary=article.optString("summary","");String publisher=article.optString("source","News");String date=article.optString("publishedAt","");String url=article.optString("url","");
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(13),dp(11),dp(13),dp(11));card.setBackground(roundBackground(darkMode?0xc51a1d24:0xdafcfcfd,dp(15)));LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.bottomMargin=dp(8);newsContainer.addView(card,cardLp);
+            TextView meta=new TextView(this);meta.setText(publisher+(date.isEmpty()?"":"  ·  "+date.replace('T',' ').replace("Z","")));meta.setTextSize(9);meta.setTextColor(ACCENTS[themeIndex]);card.addView(meta);
+            TextView headlineView=new TextView(this);headlineView.setText(headline);headlineView.setTextSize(13);headlineView.setTypeface(null,1);headlineView.setTextColor(darkMode?Color.WHITE:0xff202124);headlineView.setPadding(0,dp(4),0,dp(2));card.addView(headlineView);
+            if(!summary.isEmpty()){TextView summaryView=new TextView(this);summaryView.setText(summary);summaryView.setTextSize(11);summaryView.setMaxLines(3);summaryView.setEllipsize(android.text.TextUtils.TruncateAt.END);summaryView.setTextColor(darkMode?0xffb8bec9:0xff626874);card.addView(summaryView);}
+            card.setOnClickListener(v->navigate(url));
+        }
+        TextView attribution=new TextView(this);attribution.setText("Headlines provided by World News API · Tap a story to open its publisher");attribution.setTextSize(9);attribution.setTextColor(darkMode?0xff8f96a1:0xff848b96);attribution.setPadding(dp(3),dp(2),dp(3),dp(8));newsContainer.addView(attribution);
+    }
+    private void addNewsMessage(String message,boolean retry){
+        TextView empty=new TextView(this);empty.setText(message);empty.setTextSize(11);empty.setTextColor(darkMode?0xffb6bdc7:0xff69707a);empty.setPadding(dp(12),dp(12),dp(12),dp(12));empty.setBackground(roundBackground(darkMode?0x661a1d24:0x66ffffff,dp(14)));newsContainer.addView(empty);
+        if(retry){TextView button=new TextView(this);button.setText("Try again");button.setTextSize(11);button.setTypeface(null,1);button.setTextColor(ACCENTS[themeIndex]);button.setGravity(Gravity.RIGHT);button.setPadding(dp(8),dp(8),dp(8),dp(8));button.setOnClickListener(v->loadWorldNews(true));newsContainer.addView(button);}
     }
 
     private GradientDrawable glassSurface(){GradientDrawable glass=new GradientDrawable();glass.setColor(darkMode?0xc51a1d24:0xdafcfcfd);glass.setCornerRadius(dp(19));glass.setStroke(dp(1),darkMode?0x55ffffff:0x70ffffff);return glass;}
