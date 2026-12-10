@@ -37,6 +37,8 @@ import android.widget.Switch;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.text.util.Linkify;
+import android.text.method.LinkMovementMethod;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -66,6 +68,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -79,7 +82,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.21";
+    private static final String APP_VERSION="1.3.23";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -309,7 +312,7 @@ public class MainActivity extends Activity {
             @Override public void onCanGoForward(GeckoSession s,boolean value){canForward=value;}
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s,GeckoSession.NavigationDelegate.LoadRequest request) {
                 Uri link=Uri.parse(request.uri); String scheme=link.getScheme()==null?"":link.getScheme().toLowerCase();
-                if(scheme.equals("http")||scheme.equals("https")) return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+                if(scheme.equals("http")||scheme.equals("https")) return checkSafeBrowsing(request.uri);
                 try {startActivity(new Intent(Intent.ACTION_VIEW,link));} catch(Exception ignored){}
                 return GeckoResult.fromValue(AllowOrDeny.DENY);
             }
@@ -384,6 +387,41 @@ public class MainActivity extends Activity {
             target=searchUrl()+query;
         } catch(Exception e){target=homePage();}
         session.loadUri(target);
+    }
+    private GeckoResult<AllowOrDeny> checkSafeBrowsing(String target){
+        GeckoResult<AllowOrDeny> decision=new GeckoResult<>();
+        if(!prefs.getBoolean("safe_browsing_enabled",false))return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+        String endpoint=prefs.getString("safe_browsing_backend_url","").trim();
+        if(!isHttps(endpoint)){runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Safe Browsing needs setup").setMessage("Add your HTTPS Safe Browsing backend in Settings before enabling URL checks.").setNegativeButton("Cancel",(d,w)->decision.complete(AllowOrDeny.DENY)).setPositiveButton("Configure",(d,w)->{decision.complete(AllowOrDeny.DENY);showSafeBrowsingSettings();}).show());return decision;}
+        Thread check=new Thread(()->{
+            boolean safe=false,available=false;String threats="";
+            HttpURLConnection connection=null;
+            try{
+                connection=(HttpURLConnection)new URL(endpoint).openConnection();connection.setRequestMethod("POST");connection.setConnectTimeout(6000);connection.setReadTimeout(7000);connection.setDoOutput(true);connection.setRequestProperty("Content-Type","application/json; charset=utf-8");connection.setRequestProperty("Accept","application/json");
+                JSONObject payload=new JSONObject();payload.put("url",target);byte[] bytes=payload.toString().getBytes(StandardCharsets.UTF_8);connection.setFixedLengthStreamingMode(bytes.length);try(OutputStream output=connection.getOutputStream()){output.write(bytes);}
+                int status=connection.getResponseCode();if(status<200||status>=300)throw new IllegalStateException("Backend returned HTTP "+status);
+                StringBuilder response=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null){response.append(line);if(response.length()>32000)throw new IllegalStateException("Backend response too large");}}
+                JSONObject verdict=new JSONObject(response.toString());if(!verdict.has("safe"))throw new IllegalStateException("Missing safety verdict");safe=verdict.optBoolean("safe",false);available=true;org.json.JSONArray types=verdict.optJSONArray("threatTypes");if(types!=null){List<String> names=new ArrayList<>();for(int i=0;i<types.length();i++)names.add(types.optString(i));threats=android.text.TextUtils.join(", ",names);}
+            }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
+            final boolean isSafe=safe,reachable=available;final String category=threats;
+            runOnUiThread(()->{
+                if(isSafe){decision.complete(AllowOrDeny.ALLOW);return;}
+                String host=Uri.parse(target).getHost();if(host==null)host=target;
+                String title=reachable?"Potentially unsafe website":"Safe Browsing check unavailable";
+                String message=reachable?"Google Safe Browsing suspects "+host+" may be unsafe"+(category.isEmpty()?".":" ("+category+").")+"\n\nAdvisory provided by Google\nhttps://developers.google.com/safe-browsing":"The configured backend could not verify "+host+". Check your connection or block this navigation.";
+                if(reachable&&category.contains("SOCIAL_ENGINEERING"))message+="\n\nLearn about social engineering\nhttps://developers.google.com/search/docs/monitor-debug/security/social-engineering";
+                else if(reachable&&(category.contains("MALWARE")||category.contains("UNWANTED_SOFTWARE")))message+="\n\nLearn about malware and unwanted software\nhttps://developers.google.com/search/docs/monitor-debug/security/malware";
+                TextView warning=new TextView(this);warning.setText(message);Linkify.addLinks(warning,Linkify.WEB_URLS);warning.setTextSize(16);warning.setTextColor(darkMode?Color.WHITE:0xff202124);warning.setMovementMethod(LinkMovementMethod.getInstance());warning.setPadding(dp(24),dp(8),dp(24),dp(8));
+                new AlertDialog.Builder(this).setTitle(title).setView(warning).setNegativeButton(reachable?"Go back":"Block",(d,w)->decision.complete(AllowOrDeny.DENY)).setPositiveButton("Continue anyway",(d,w)->decision.complete(AllowOrDeny.ALLOW)).setOnCancelListener(d->decision.complete(AllowOrDeny.DENY)).show();
+            });
+        },"safe-browsing-check");check.start();return decision;
+    }
+    private void showSafeBrowsingSettings(){
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(20),dp(8),dp(20),dp(4));
+        TextView note=new TextView(this);note.setText("Enter your HTTPS backend endpoint. The backend keeps the Google API key off the APK; the URL you visit is sent to your backend and Google Safe Browsing for lookup. Google's Safe Browsing API is for non-commercial use.");note.setTextSize(13);note.setTextColor(darkMode?0xffc4c8d0:0xff555b65);note.setPadding(0,0,0,dp(10));body.addView(note);
+        EditText endpoint=new EditText(this);endpoint.setSingleLine(true);endpoint.setHint("https://your-worker.workers.dev/check");endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);endpoint.setText(prefs.getString("safe_browsing_backend_url",""));body.addView(endpoint);
+        Switch enabled=new Switch(this);enabled.setText("Enable Safe Browsing URL checks");enabled.setChecked(prefs.getBoolean("safe_browsing_enabled",false));enabled.setPadding(0,dp(12),0,dp(6));body.addView(enabled);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Google Safe Browsing").setView(body).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String value=endpoint.getText().toString().trim();if(!value.isEmpty()&&!isHttps(value)){endpoint.setError("Enter an HTTPS backend URL");return;}if(enabled.isChecked()&&value.isEmpty()){endpoint.setError("Backend URL is required when checks are enabled");return;}prefs.edit().putString("safe_browsing_backend_url",value).putBoolean("safe_browsing_enabled",enabled.isChecked()).apply();dialog.dismiss();refreshSettingsIfVisible();Toast.makeText(this,enabled.isChecked()?"Safe Browsing enabled":"Safe Browsing settings saved",Toast.LENGTH_SHORT).show();}));dialog.show();
     }
     private String searchUrl(){switch(prefs.getString("search_engine","Google")){case "DuckDuckGo":return "https://duckduckgo.com/?q=";case "Bing":return "https://www.bing.com/search?q=";case "Brave Search":return "https://search.brave.com/search?q=";case "Gemini Web":return "https://gemini.google.com/app?q=";default:return "https://www.google.com/search?q=";}}
     private String homePage(){return prefs.getString("home_page",DEFAULT_HOME);}
@@ -574,6 +612,8 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"PRIVACY & SECURITY","Control site data and protection",cardColor,primary,secondary,()->{
             addSettingsToggle(cardColor,primary,secondary,"◇","Ad and tracker protection","Block known trackers using GeckoView protection",prefs.getBoolean("adblock",true),enabled->{prefs.edit().putBoolean("adblock",enabled).apply();reopenCurrent();});
+            boolean safeBrowsing=prefs.getBoolean("safe_browsing_enabled",false);String safeState=safeBrowsing?"Enabled":"Configure backend";
+            addSettingsAction(cardColor,primary,secondary,"⛨","Google Safe Browsing",safeState,"Check each website navigation using your HTTPS backend",this::showSafeBrowsingSettings);
             int dnsIndex=dnsProviderIndex(prefs.getString("dns_provider","System DNS"));
             addSettingsAction(cardColor,primary,secondary,"⌁","DNS provider",DNS_NAMES[dnsIndex],dnsIndex==0?"Use the DNS provider selected by Android":(isCustomDns(dnsIndex)?dnsResolverUrl(dnsIndex):("Secure browser DNS · "+DNS_PRIMARY[dnsIndex]+" / "+DNS_SECONDARY[dnsIndex])),this::showDnsProviderPicker);
             addSettingsToggle(cardColor,primary,secondary,"♧","Private browsing","Private session; websites can still see your connection",privateMode,enabled->{if(privateMode!=enabled)togglePrivateMode();refreshSettingsIfVisible();});
@@ -588,7 +628,7 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"DOWNLOADS & STORAGE","Files saved on your device",cardColor,primary,secondary,()->{
             addSettingsAction(cardColor,primary,secondary,"⇩","Downloads","Download history","Files save to Download/Mraprguild Browser; tap a row to preview",this::showDownloadManager);
-            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.21","Browser engine and app details",this::showAbout);
+            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version "+APP_VERSION,"Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
         footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();goHome();}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -795,7 +835,7 @@ public class MainActivity extends Activity {
 
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(requestTitle(url));request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setAllowedOverMetered(true);request.setAllowedOverRoaming(true);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"Mraprguild Browser/"+requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();if(name==null||name.trim().isEmpty())name="download";name=name.replaceAll("[\\\\/:*?\"<>|]","_");return name.length()>140?name.substring(name.length()-140):name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.21").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini Web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser "+APP_VERSION).setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini Web search, private browsing, Google Safe Browsing through a user-configured backend, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];

@@ -14,6 +14,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 - Desktop site setting with mobile/desktop user-agent and viewport modes; changes reload the current page
 - Private GeckoView sessions; private session data is not saved as normal browsing storage. Websites and network providers can still see the connection
 - GeckoView tracking protection toggle for ads and known trackers
+- Optional Google Safe Browsing v5 URL checks through a user-configured HTTPS backend, with warning prompts and Google advisory links
 - Browser-only DNS-over-HTTPS selection with Google, Control D, Quad9, OpenDNS Home, Cloudflare, AdGuard DNS, CleanBrowsing, Android System DNS, custom HTTPS DoH, and optional uBlockDNS device-profile URL
 - First-run permission setup requests location, camera, microphone and (Android 13+) notifications; site access remains separately user-approved
 - Live download manager with refreshing progress bars, percentages, transferred bytes, estimated transfer speed and remaining time when available; open timestamps and in-app image, audio, video and PDF previews; files are saved by Android Download Manager into `Download/Mraprguild Browser/` without broad storage access
@@ -29,7 +30,7 @@ MRAPRGUILD Chromium Browser is an Android browser app with a native Android inte
 
 Repository: [Mraprguild/Chromium-Browser](https://github.com/Mraprguild/Chromium-Browser), branch `main`. The `Build Android APK` workflow builds on pushes and pull requests and can be run from **Actions → Build Android APK → Run workflow**. It uploads the `mraprguild-chromium-browser-debug-apk` artifact for 14 days.
 
-The public v1.3.22 release adds a native animated start page with a translucent compact-browser layout, theme-matched shortcut tiles, search, editable quick links, and a browser protection status card. Home can use this built-in page or a custom HTTPS address. The v1.3.21 release adds a live Downloads dashboard that refreshes Android Download Manager progress while open, showing percentage, transferred/total bytes, measured speed and ETA when enough data is available. The v1.3.20 release redesigned the More options panel as a grouped, animated Android-style tools sheet with crimson accents. The v1.3.19 release removed Gemini API-key entry and API calls completely. Gemini Web opens in the native GeckoView browser without an API key, and upgrading clears the legacy Gemini key and Android Keystore alias stored by earlier versions. The uBlockDNS DoH setting remains optional and user-specific; no profile URL is bundled in the public app. GeckoView tracking protection remains enabled by default. Earlier browser features remain: Gemini Web, media/PDF previews, a dedicated browser download folder and centered download shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
+The public v1.3.23 release adds optional Google Safe Browsing v5 URL checks through a user-configured HTTPS backend, with warning prompts for suspected threats and backend failures. The API key is kept on the backend. Deployable Cloudflare Worker source and setup steps are in `backend/safe-browsing-worker/`. Google's Safe Browsing APIs are for non-commercial use; review the current guidance before deploying. The v1.3.22 release adds a native animated start page with a translucent compact-browser layout, theme-matched shortcut tiles, search, editable quick links, and a browser protection status card. Home can use this built-in page or a custom HTTPS address. The v1.3.21 release adds a live Downloads dashboard that refreshes Android Download Manager progress while open, showing percentage, transferred/total bytes, measured speed and ETA when enough data is available. The v1.3.20 release redesigned the More options panel as a grouped, animated Android-style tools sheet with crimson accents. The v1.3.19 release removed Gemini API-key entry and API calls completely. Gemini Web opens in the native GeckoView browser without an API key, and upgrading clears the legacy Gemini key and Android Keystore alias stored by earlier versions. The uBlockDNS DoH setting remains optional and user-specific; no profile URL is bundled in the public app. GeckoView tracking protection remains enabled by default. Earlier browser features remain: Gemini Web, media/PDF previews, a dedicated browser download folder and centered download shortcut, interface templates, custom background images, and original bundled crimson artwork. VPN features are not included. Choose the APK that matches the phone's processor architecture.
 
 ## Build locally
 
@@ -47,7 +48,7 @@ gradle --no-daemon assembleDebug
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.21`
+- Version: `1.3.23`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
