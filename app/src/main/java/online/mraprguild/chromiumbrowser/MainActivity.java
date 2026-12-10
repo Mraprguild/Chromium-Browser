@@ -117,6 +117,7 @@ public class MainActivity extends Activity {
     private EditText address;
     private ProgressBar progress;
     private LinearLayout root, top, bottom, addressShell;
+    private Button backAction, forwardAction, reloadAction;
     private FrameLayout browserSurface;
     private ScrollView startPageView;
     private LinearLayout startPageRoot, startShortcutGrid;
@@ -231,7 +232,8 @@ public class MainActivity extends Activity {
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);root.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
         browserSurface=new FrameLayout(this);geckoView=new GeckoView(this);browserSurface.addView(geckoView,new FrameLayout.LayoutParams(-1,-1));startPageView=new ScrollView(this);startPageView.setFillViewport(true);startPageView.setClipToPadding(false);startPageView.setVerticalScrollBarEnabled(false);startPageRoot=new LinearLayout(this);startPageRoot.setOrientation(LinearLayout.VERTICAL);startPageRoot.setPadding(dp(20),dp(20),dp(20),dp(24));startPageView.addView(startPageRoot);browserSurface.addView(startPageView,new FrameLayout.LayoutParams(-1,-1));root.addView(browserSurface,new LinearLayout.LayoutParams(-1,0,1));renderStartPage();
         bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER);bottom.setPadding(dp(14),dp(2),dp(14),dp(2));
-        bottom.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());bottom.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());bottom.addView(actionButton("⇩",this::showDownloadManager),weight());bottom.addView(actionButton("⌂",this::goHome),weight());bottom.addView(actionButton("↻",()->session.reload()),weight());
+        backAction=actionButton("‹",this::navigateBack);forwardAction=actionButton("›",this::navigateForward);reloadAction=actionButton("↻",this::reloadCurrentPage);
+        bottom.addView(backAction,weight());bottom.addView(forwardAction,weight());bottom.addView(actionButton("⇩",this::showDownloadManager),weight());bottom.addView(actionButton("⌂",this::goHome),weight());bottom.addView(reloadAction,weight());
         root.addView(bottom,new LinearLayout.LayoutParams(-1,dp(56)));
         setContentView(root);applyTheme();
     }
@@ -366,7 +368,11 @@ public class MainActivity extends Activity {
     private void setStartPageVisible(boolean visible,boolean animate){
         if(startPageView==null)return;int target=visible?View.VISIBLE:View.GONE;if(startPageView.getVisibility()==target)return;if(visible){startPageView.setVisibility(View.VISIBLE);startPageView.bringToFront();startPageView.scrollTo(0,0);if(animate){startPageRoot.setAlpha(0f);startPageRoot.setTranslationY(dp(15));startPageRoot.animate().alpha(1f).translationY(0).setDuration(260).setInterpolator(new DecelerateInterpolator()).start();for(int i=0;i<startPageRoot.getChildCount();i++){View child=startPageRoot.getChildAt(i);child.setAlpha(0f);child.setTranslationY(dp(8));child.animate().alpha(1f).translationY(0).setStartDelay(Math.min(i*35,210)).setDuration(230).setInterpolator(new DecelerateInterpolator()).start();}}}else{startPageView.setVisibility(View.GONE);}
     }
-    private void goHome(){String home=homePage();if(home.isEmpty())openBrowserSession("about:blank");else if(session!=null)session.loadUri(home);}
+    private void goHome(){String home=homePage();String target=home.isEmpty()?"about:blank":home;if(session==null)openBrowserSession(target);else session.loadUri(target);}
+    private void navigateBack(){if(session!=null)try{session.goBack();}catch(Exception ignored){}}
+    private void navigateForward(){if(session!=null)try{session.goForward();}catch(Exception ignored){}}
+    private void reloadCurrentPage(){if(session==null){openBrowserSession(null);return;}try{session.reload();}catch(Exception ignored){}} 
+    private void updateNavigationControls(){if(backAction!=null)backAction.setAlpha(canBack?1f:0.48f);if(forwardAction!=null)forwardAction.setAlpha(canForward?1f:0.48f);if(reloadAction!=null)reloadAction.setAlpha(1f);}
 
     private void bindGeckoMediaSession(){
         session.setMediaSessionDelegate(new MediaSession.Delegate(){
@@ -410,6 +416,7 @@ public class MainActivity extends Activity {
     }
 
     private void openBrowserSession(String uri) {
+        canBack=false;canForward=false;updateNavigationControls();
         if(session!=null) { stopMediaNotification();activeWebMediaSession=null;try {session.close();} catch(Exception ignored){} }
         GeckoSessionSettings settings=new GeckoSessionSettings.Builder()
             .usePrivateMode(privateMode)
@@ -424,8 +431,8 @@ public class MainActivity extends Activity {
             @Override public void onLocationChange(GeckoSession s,String url,List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture) {
                 runOnUiThread(()->{boolean home=url!=null&&"about:blank".equalsIgnoreCase(url)&&homePage().isEmpty();address.setText(home?"":(url==null?"":url));setStartPageVisible(home,true);});
             }
-            @Override public void onCanGoBack(GeckoSession s,boolean value){canBack=value;}
-            @Override public void onCanGoForward(GeckoSession s,boolean value){canForward=value;}
+            @Override public void onCanGoBack(GeckoSession s,boolean value){if(s!=session)return;canBack=value;runOnUiThread(this::updateNavigationControls);}
+            @Override public void onCanGoForward(GeckoSession s,boolean value){if(s!=session)return;canForward=value;runOnUiThread(this::updateNavigationControls);}
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s,GeckoSession.NavigationDelegate.LoadRequest request) {
                 Uri link=Uri.parse(request.uri); String scheme=link.getScheme()==null?"":link.getScheme().toLowerCase();
                 // Keep GeckoView start-page navigation internal; ACTION_VIEW would launch Android browser chooser.
@@ -453,7 +460,7 @@ public class MainActivity extends Activity {
         if(target==null && !privateMode && getLastNonConfigurationInstance() instanceof String) target=(String)getLastNonConfigurationInstance();
         if(target==null||target.trim().isEmpty()) target=homePage().isEmpty()?"about:blank":homePage();
         setStartPageVisible("about:blank".equalsIgnoreCase(target)&&homePage().isEmpty(),false);
-        session.loadUri(target);
+        session.loadUri(target);updateNavigationControls();
     }
 
     private GeckoSession.PermissionDelegate permissionDelegate() {
@@ -504,7 +511,7 @@ public class MainActivity extends Activity {
             if("Gemini Web".equals(prefs.getString("search_engine","Google"))){target="https://gemini.google.com/app?q="+query;session.loadUri(target);return;}
             target=searchUrl()+query;
         } catch(Exception e){target=homePage();}
-        session.loadUri(target);
+        if(session!=null)session.loadUri(target);
     }
     private GeckoResult<AllowOrDeny> checkSafeBrowsing(String target){
         GeckoResult<AllowOrDeny> decision=new GeckoResult<>();
@@ -557,7 +564,7 @@ public class MainActivity extends Activity {
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(4),dp(3),dp(2),dp(14));
         LinearLayout brandMark=new LinearLayout(this);brandMark.setGravity(Gravity.CENTER);brandMark.setBackground(roundBackground(darkMode?0xff402329:0xffffe6e7,dp(17)));TextView mark=new TextView(this);mark.setText("M");mark.setTextSize(18);mark.setTypeface(null,1);mark.setTextColor(ACCENTS[themeIndex]);brandMark.addView(mark);header.addView(brandMark,new LinearLayout.LayoutParams(dp(42),dp(42)));
         LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);heading.setPadding(dp(12),0,0,0);TextView title=new TextView(this);title.setText("Browser tools");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);heading.addView(title);TextView subtitle=new TextView(this);subtitle.setText("Quick access to your browser");subtitle.setTextSize(12);subtitle.setTextColor(secondary);heading.addView(subtitle);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        Button close=smallButton("×");close.setTextSize(26);close.setContentDescription("Close browser tools");header.addView(close,new LinearLayout.LayoutParams(dp(42),dp(42)));sheet.addView(header);
+        Button close=smallButton("×");close.setTextSize(26);close.setContentDescription("Close browser tools");close.setOnClickListener(v->menu.dismiss());header.addView(close,new LinearLayout.LayoutParams(dp(42),dp(42)));sheet.addView(header);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         addMenuSectionLabel(content,"QUICK ACCESS",secondary);
         addMenuRow(content,menu,card,primary,secondary,"⚙","Settings","Search, privacy and browser preferences",this::showSettings);
@@ -749,7 +756,7 @@ public class MainActivity extends Activity {
             addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version "+APP_VERSION,"Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
-        footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();goHome();}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
+        footer.addView(actionButton("‹",this::navigateBack),weight());footer.addView(actionButton("›",this::navigateForward),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();goHome();}),weight());footer.addView(actionButton("⟳",this::reloadCurrentPage),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
         Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);dialog.setContentView(page);dialog.setCancelable(true);settingsDialog=dialog;
         Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(pageColor));window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);window.setStatusBarColor(pageColor);window.setNavigationBarColor(pageColor);window.getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);}
         back.setOnClickListener(v->dialog.dismiss());dialog.setOnDismissListener(d->{if(settingsDialog==dialog)settingsDialog=null;applyTheme();});
@@ -1007,7 +1014,7 @@ public class MainActivity extends Activity {
         super.onConfigurationChanged(configuration);boolean systemDark=(configuration.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         if(darkMode!=systemDark){darkMode=systemDark;applyTheme();refreshSettingsIfVisible();}
     }
-    @Override public void onBackPressed(){if(canBack)session.goBack();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(session!=null&&canBack)navigateBack();else super.onBackPressed();}
     @Override public Object onRetainNonConfigurationInstance(){return privateMode?null:currentUrl();}
     @Override protected void onDestroy(){if(updateReceiverRegistered&&updateDownloadReceiver!=null){try{unregisterReceiver(updateDownloadReceiver);}catch(Exception ignored){}updateReceiverRegistered=false;}if(pendingAndroidPermission!=null){pendingAndroidPermission.reject();pendingAndroidPermission=null;}if(session!=null){try{session.close();}catch(Exception ignored){}}if(runtime!=null)runtime.shutdown();super.onDestroy();}
 }
