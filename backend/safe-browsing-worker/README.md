@@ -18,3 +18,8 @@ When the backend is enabled, a flagged site shows a warning and requires an expl
 ## API and privacy notes
 
 Google Safe Browsing is for non-commercial use. Google's documentation directs commercial URL-checking use cases to Web Risk. The `urls.search` method receives the URL in plaintext, so each checked URL is disclosed to the configured Worker and Google. Keep Safe Browsing disabled if you do not want URLs sent to that service. Google warns that its classifications may have false positives and false negatives; this feature labels matches as suspected risks. See Google's [Safe Browsing v5 API overview](https://developers.google.com/safe-browsing/reference) and [appropriate use guidance](https://developers.google.com/safe-browsing/reference/Appropriate.Usage).
+
+
+## World News API setup
+
+The Worker exposes `GET /news` and proxies to World News API's Top News endpoint for India in English. The API key is kept server-side as the Cloudflare Worker secret `WORLDNEWS_API_KEY`; it must never be added to Android source, app preferences, or public GitHub files. Add the secret from Cloudflare Worker settings or run `npx wrangler secret put WORLDNEWS_API_KEY` from this directory, then deploy with `npx wrangler deploy`. The endpoint returns a cached, limited set of headlines, summaries, publisher links, and attribution. Check `GET /health` for `worldNewsConfigured` before expecting live results.
