@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-20:
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.20'
+  release-v1-3-21:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Publish Mraprguild Browser v1.3.21'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,11 +56,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.20 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.20 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.21 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.21 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.20 release-apks/*.apk \
+            gh release create v1.3.21 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.20" \
-              --notes "Redesigns the More options panel as a grouped native tools sheet with crimson accent icons, compact descriptions and a restrained entrance animation. Keeps Android system light/dark appearance, native GeckoView browsing, default tracker protection, and per-user optional uBlockDNS DoH. Android 8.0 or newer. This is a debug-signed build."
+              --title "Mraprguild Browser v1.3.21" \
+              --notes "Adds live transfer progress to Downloads: percentage, bytes, recent speed estimate, ETA when measurable, and status refresh from Android Download Manager. Keeps the animated grouped More options sheet and native browser interface. Android 8.0 or newer. This is a debug-signed build."
           fi

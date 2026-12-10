@@ -28,6 +28,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -66,8 +67,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.security.KeyStore;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONObject;
 
@@ -75,7 +78,7 @@ public class MainActivity extends Activity {
     private static final String PREFS="browser_settings", BOOKMARKS="bookmarks";
     private static final String DEFAULT_HOME="https://www.google.com";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
-    private static final String APP_VERSION="1.3.20";
+    private static final String APP_VERSION="1.3.21";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -104,6 +107,12 @@ public class MainActivity extends Activity {
     private String[] pendingPermissions;
     private BroadcastReceiver updateDownloadReceiver;
     private boolean updateReceiverRegistered, activityResumed;
+    private Dialog downloadsDialog;
+    private LinearLayout downloadsList;
+    private TextView downloadsSummary, downloadsEmpty;
+    private final Handler downloadsHandler=new Handler(Looper.getMainLooper());
+    private Runnable downloadsRefreshTask;
+    private final Map<Long,DownloadProgressRow> downloadRows=new LinkedHashMap<>();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -509,7 +518,7 @@ public class MainActivity extends Activity {
         View separator=new View(this);separator.setBackgroundColor(darkMode?0xff41454e:0xffdfe2e8);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(dp(1),dp(28));sepLp.setMargins(dp(7),0,dp(12),0);header.addView(separator,sepLp);
         TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(24);brand.setTypeface(null,1);brand.setTextColor(accent);brand.setGravity(Gravity.CENTER);header.addView(brand,new LinearLayout.LayoutParams(dp(32),-2));
         TextView title=new TextView(this);title.setText("Settings");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(10);header.addView(title,titleLp);
-        TextView version=new TextView(this);version.setText("1.3.20");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
+        TextView version=new TextView(this);version.setText("1.3.21");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
         page.addView(header,new LinearLayout.LayoutParams(-1,dp(62)));
         android.widget.FrameLayout progressFrame=new android.widget.FrameLayout(this);progressFrame.setBackground(roundBackground(darkMode?0xff343841:0xffe1e4e9,dp(4)));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(4));progressLp.setMargins(dp(18),dp(10),dp(18),dp(8));page.addView(progressFrame,progressLp);View progressMark=new View(this);progressMark.setBackground(roundBackground(accent,dp(4)));android.widget.FrameLayout.LayoutParams markLp=new android.widget.FrameLayout.LayoutParams(0,-1,Gravity.LEFT);progressFrame.addView(progressMark,markLp);progressFrame.post(()->{android.view.ViewGroup.LayoutParams lp=progressMark.getLayoutParams();lp.width=progressFrame.getWidth()/2;progressMark.setLayoutParams(lp);});
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -536,7 +545,7 @@ public class MainActivity extends Activity {
         });
         addSettingsSection(content,"DOWNLOADS & STORAGE","Files saved on your device",cardColor,primary,secondary,()->{
             addSettingsAction(cardColor,primary,secondary,"⇩","Downloads","Download history","Files save to Download/Mraprguild Browser; tap a row to preview",this::showDownloadManager);
-            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.20","Browser engine and app details",this::showAbout);
+            addSettingsAction(cardColor,primary,secondary,"ⓘ","About Mraprguild Browser","Version 1.3.21","Browser engine and app details",this::showAbout);
         });
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER);footer.setPadding(dp(2),dp(4),dp(2),dp(8));footer.setBackgroundColor(pageColor);
         footer.addView(actionButton("‹",()->{if(canBack)session.goBack();}),weight());footer.addView(actionButton("›",()->{if(canForward)session.goForward();}),weight());footer.addView(actionButton("⌂",()->{dialogCloseSettings();session.loadUri(homePage());}),weight());footer.addView(actionButton("⟳",()->{if(session!=null)session.reload();}),weight());page.addView(footer,new LinearLayout.LayoutParams(-1,dp(56)));
@@ -666,23 +675,67 @@ public class MainActivity extends Activity {
     }
     private void openExternal(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Could not open the link",Toast.LENGTH_SHORT).show();}}
     private void showDownloadManager(){
-        ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);list.setPadding(dp(16),dp(8),dp(16),dp(16));scroll.addView(list);
-        DownloadManager manager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);int count=0;
-        try(Cursor cursor=manager.query(new DownloadManager.Query())){
-            if(cursor!=null){int idCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID),titleCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE),statusCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS),mimeCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE),sizeCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),gotCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),timeCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP);
+        if(downloadsDialog!=null&&downloadsDialog.isShowing()){downloadsDialog.dismiss();return;}
+        int surface=darkMode?0xff17191f:0xfff5f6f8,card=darkMode?0xff22252d:Color.WHITE,text=darkMode?0xfff5f6f8:0xff202124,muted=darkMode?0xffaeb5c1:0xff666d78;
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(18),dp(12),dp(18),dp(14));page.setBackground(roundBackground(surface,dp(26)));
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(2),dp(2),dp(2),dp(12));LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);TextView title=new TextView(this);title.setText("Downloads");title.setTextSize(22);title.setTypeface(null,1);title.setTextColor(text);heading.addView(title);downloadsSummary=new TextView(this);downloadsSummary.setText("Checking transfers…");downloadsSummary.setTextSize(12);downloadsSummary.setTextColor(muted);LinearLayout.LayoutParams summaryLp=new LinearLayout.LayoutParams(-2,-2);summaryLp.topMargin=dp(2);heading.addView(downloadsSummary,summaryLp);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));Button close=smallButton("×");close.setTextSize(26);close.setContentDescription("Close downloads");header.addView(close,new LinearLayout.LayoutParams(dp(42),dp(42)));page.addView(header);
+        View accentLine=new View(this);accentLine.setBackground(roundBackground(ACCENTS[themeIndex],dp(2)));LinearLayout.LayoutParams accentLp=new LinearLayout.LayoutParams(dp(48),dp(3));accentLp.bottomMargin=dp(10);page.addView(accentLine,accentLp);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);downloadsList=new LinearLayout(this);downloadsList.setOrientation(LinearLayout.VERTICAL);downloadsList.setPadding(0,dp(2),0,dp(8));scroll.addView(downloadsList);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        downloadsEmpty=new TextView(this);downloadsEmpty.setText("No downloads yet\nFiles saved by the browser will appear here.");downloadsEmpty.setTextSize(14);downloadsEmpty.setTextColor(muted);downloadsEmpty.setGravity(Gravity.CENTER);downloadsEmpty.setPadding(dp(16),dp(44),dp(16),dp(44));downloadsList.addView(downloadsEmpty);
+        TextView privacy=new TextView(this);privacy.setText("Live status from Android Download Manager");privacy.setTextSize(10);privacy.setTextColor(muted);privacy.setGravity(Gravity.CENTER);privacy.setPadding(0,dp(7),0,0);page.addView(privacy);
+        dialog.setContentView(page);dialog.setCancelable(true);downloadsDialog=dialog;downloadRows.clear();
+        Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);android.view.WindowManager.LayoutParams attrs=window.getAttributes();attrs.width=-1;attrs.height=(int)(getResources().getDisplayMetrics().heightPixels*0.84f);attrs.gravity=Gravity.BOTTOM;attrs.dimAmount=0.52f;window.setAttributes(attrs);window.setNavigationBarColor(surface);}
+        close.setOnClickListener(v->dialog.dismiss());dialog.setOnDismissListener(d->{if(downloadsRefreshTask!=null)downloadsHandler.removeCallbacks(downloadsRefreshTask);downloadsRefreshTask=null;downloadsDialog=null;downloadsList=null;downloadsSummary=null;downloadsEmpty=null;downloadRows.clear();});
+        dialog.show();if(window!=null)window.setLayout(-1,(int)(getResources().getDisplayMetrics().heightPixels*0.84f));page.setAlpha(0f);page.setTranslationY(dp(18));page.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(new DecelerateInterpolator()).start();
+        refreshDownloads(dialog);scheduleDownloadRefresh(dialog);
+    }
+
+    private class DownloadProgressRow {
+        final LinearLayout card;
+        final TextView name,state,percent,details;
+        final ProgressBar progress;
+        long previousBytes=-1L,sampleAt=0L;
+        double bytesPerSecond=0;
+        DownloadProgressRow(long id,String title,String mime){
+            int surface=darkMode?0xff22252d:Color.WHITE;card=new LinearLayout(MainActivity.this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(14),dp(12),dp(14),dp(12));GradientDrawable shape=roundBackground(surface,dp(18));shape.setStroke(dp(1),darkMode?0xff343841:0xffe2e5eb);card.setBackground(shape);
+            LinearLayout topRow=new LinearLayout(MainActivity.this);topRow.setGravity(Gravity.CENTER_VERTICAL);TextView icon=new TextView(MainActivity.this);icon.setText("⇩");icon.setTextSize(18);icon.setGravity(Gravity.CENTER);icon.setTextColor(ACCENTS[themeIndex]);icon.setBackground(roundBackground(darkMode?0xff402329:0xffffe7e9,dp(14)));topRow.addView(icon,new LinearLayout.LayoutParams(dp(40),dp(40)));
+            LinearLayout titleBox=new LinearLayout(MainActivity.this);titleBox.setOrientation(LinearLayout.VERTICAL);titleBox.setPadding(dp(11),0,dp(4),0);name=new TextView(MainActivity.this);name.setText(title);name.setTextSize(14);name.setTypeface(null,1);name.setTextColor(darkMode?Color.WHITE:0xff202124);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);titleBox.addView(name);state=new TextView(MainActivity.this);state.setTextSize(11);state.setTextColor(darkMode?0xffbdc3ce:0xff626a76);LinearLayout.LayoutParams stateLp=new LinearLayout.LayoutParams(-1,-2);stateLp.topMargin=dp(2);titleBox.addView(state,stateLp);topRow.addView(titleBox,new LinearLayout.LayoutParams(0,-2,1));percent=new TextView(MainActivity.this);percent.setTextSize(13);percent.setTypeface(null,1);percent.setTextColor(ACCENTS[themeIndex]);percent.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);topRow.addView(percent,new LinearLayout.LayoutParams(dp(48),dp(40)));card.addView(topRow);
+            progress=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENTS[themeIndex]));progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(darkMode?0xff3b3f48:0xffe7e9ed));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(6));progressLp.topMargin=dp(11);card.addView(progress,progressLp);
+            details=new TextView(MainActivity.this);details.setTextSize(11);details.setTextColor(darkMode?0xffaeb5c1:0xff666d78);details.setMaxLines(3);details.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams detailsLp=new LinearLayout.LayoutParams(-1,-2);detailsLp.topMargin=dp(7);card.addView(details,detailsLp);
+        }
+    }
+
+    private void refreshDownloads(Dialog dialog){
+        if(dialog!=downloadsDialog||!dialog.isShowing()||downloadsList==null)return;
+        DownloadManager manager=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);Set<Long> seen=new LinkedHashSet<>();int count=0,active=0;
+        try(Cursor cursor=manager.query(new DownloadManager.Query().orderBy(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP,DownloadManager.ORDER_DESCENDING))){
+            if(cursor!=null){int idCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID),titleCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE),statusCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS),mimeCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE),sizeCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),gotCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),timeCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP),reasonCol=cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON);
                 while(cursor.moveToNext()){
-                    long id=cursor.getLong(idCol);String title=cursor.getString(titleCol);if(title==null||title.isEmpty())title="Downloaded file";int status=cursor.getInt(statusCol);String mime=cursor.getString(mimeCol);long total=cursor.getLong(sizeCol),got=cursor.getLong(gotCol),modified=cursor.getLong(timeCol),opened=prefs.getLong("download_opened_"+id,0L);
-                    String detail=downloadStatusLabel(status)+"  ·  "+formatFileSize(status==DownloadManager.STATUS_SUCCESSFUL?total:got)+(total>0&&status!=DownloadManager.STATUS_SUCCESSFUL?" / "+formatFileSize(total):"")+(mime==null?"":"  ·  "+mime)+(modified>0?"\n"+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(modified)):"")+(opened>0?"  ·  Opened "+java.text.DateFormat.getTimeInstance().format(new java.util.Date(opened)):"");
-                    LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(15),dp(12),dp(15),dp(12));card.setBackground(roundBackground(darkMode?0xff20232a:Color.WHITE,dp(16)));
-                    TextView name=new TextView(this);name.setText(title);name.setTextSize(15);name.setTypeface(null,1);name.setTextColor(darkMode?Color.WHITE:0xff202124);card.addView(name);
-                    if(status==DownloadManager.STATUS_RUNNING||status==DownloadManager.STATUS_PENDING){ProgressBar transfer=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);transfer.setMax(total>0?100:0);transfer.setProgress(total>0?(int)Math.min(100,(got*100L)/total):0);transfer.setIndeterminate(total<=0);transfer.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENTS[themeIndex]));LinearLayout.LayoutParams transferLp=new LinearLayout.LayoutParams(-1,dp(5));transferLp.topMargin=dp(9);card.addView(transfer,transferLp);}TextView info=new TextView(this);info.setText(detail);info.setTextSize(11);info.setTextColor(darkMode?0xffb5bbc6:0xff646b77);LinearLayout.LayoutParams infoLp=new LinearLayout.LayoutParams(-1,-2);infoLp.topMargin=dp(5);card.addView(info,infoLp);
-                    LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.bottomMargin=dp(8);list.addView(card,cardLp);final long fileId=id;final String fileTitle=title;final String fileMime=mime;final int fileStatus=status;card.setOnClickListener(v->openDownloadedFile(fileId,fileTitle,fileMime,fileStatus));count++;
+                    long id=cursor.getLong(idCol);seen.add(id);String file=cursor.getString(titleCol);if(file==null||file.trim().isEmpty())file="Downloaded file";String mime=cursor.getString(mimeCol);int status=cursor.getInt(statusCol),reason=cursor.getInt(reasonCol);long total=cursor.getLong(sizeCol),got=Math.max(0,cursor.getLong(gotCol)),modified=cursor.getLong(timeCol);DownloadProgressRow row=downloadRows.get(id);if(row==null){row=new DownloadProgressRow(id,file,mime);downloadRows.put(id,row);downloadsList.addView(row.card,0,new LinearLayout.LayoutParams(-1,-2));}
+                    updateDownloadRow(row,id,file,mime,status,reason,total,got,modified);count++;if(status==DownloadManager.STATUS_RUNNING||status==DownloadManager.STATUS_PENDING||status==DownloadManager.STATUS_PAUSED)active++;
                 }
             }
-        }catch(Exception e){Toast.makeText(this,"Could not read download history.",Toast.LENGTH_SHORT).show();}
-        if(count==0){TextView empty=new TextView(this);empty.setText("No downloads yet. Files saved by the browser will appear here.");empty.setTextSize(14);empty.setTextColor(darkMode?0xffc4c8d0:0xff555b65);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(18),dp(42),dp(18),dp(42));list.addView(empty);}
-        new AlertDialog.Builder(this).setTitle("Downloads · "+count).setView(scroll).setNegativeButton("Close",null).show();
+        }catch(Exception e){if(downloadsSummary!=null)downloadsSummary.setText("Could not refresh download status");return;}
+        java.util.Iterator<Map.Entry<Long,DownloadProgressRow>> iterator=downloadRows.entrySet().iterator();while(iterator.hasNext()){Map.Entry<Long,DownloadProgressRow> entry=iterator.next();if(!seen.contains(entry.getKey())){downloadsList.removeView(entry.getValue().card);iterator.remove();}}
+        if(downloadsSummary!=null)downloadsSummary.setText(count+" file"+(count==1?"":"s")+"  ·  "+active+" active");if(downloadsEmpty!=null)downloadsEmpty.setVisibility(count==0?View.VISIBLE:View.GONE);
     }
+
+    private void updateDownloadRow(DownloadProgressRow row,long id,String title,String mime,int status,int reason,long total,long got,long modified){
+        row.name.setText(title);String state=downloadStatusLabel(status);long now=SystemClock.elapsedRealtime();
+        if(status==DownloadManager.STATUS_RUNNING&&row.previousBytes>=0&&now>row.sampleAt&&got>=row.previousBytes){double instant=(got-row.previousBytes)*1000.0/(now-row.sampleAt);if(instant>0)row.bytesPerSecond=row.bytesPerSecond<=0?instant:(row.bytesPerSecond*0.62+instant*0.38);else if(now-row.sampleAt>2500)row.bytesPerSecond=0;}
+        row.previousBytes=got;row.sampleAt=now;boolean transfer=status==DownloadManager.STATUS_RUNNING||status==DownloadManager.STATUS_PENDING||status==DownloadManager.STATUS_PAUSED;int pct=total>0?(int)Math.min(100,(got*100.0)/total):(status==DownloadManager.STATUS_SUCCESSFUL?100:0);
+        row.progress.setVisibility(transfer?View.VISIBLE:View.GONE);row.progress.setIndeterminate(transfer&&total<=0);if(total>0||status==DownloadManager.STATUS_SUCCESSFUL)row.progress.setProgress(pct,true);
+        if(transfer){if(status==DownloadManager.STATUS_PENDING)state="Waiting to start";else if(status==DownloadManager.STATUS_PAUSED)state="Paused · "+downloadReasonLabel(reason);else state="Downloading now";row.percent.setText(total>0?pct+"%":"···");}
+        else{row.state.setText(status==DownloadManager.STATUS_FAILED?downloadFailureLabel(reason):state);row.percent.setText(status==DownloadManager.STATUS_SUCCESSFUL?"✓":"!");}
+        if(transfer)row.state.setText(state);
+        StringBuilder info=new StringBuilder();info.append(formatFileSize(got));if(total>0)info.append(" of ").append(formatFileSize(total));if(status==DownloadManager.STATUS_RUNNING&&row.bytesPerSecond>0){info.append("  ·  ").append(formatTransferRate(row.bytesPerSecond));if(total>got)info.append("  ·  ").append(formatRemainingTime((long)((total-got)/row.bytesPerSecond)));}if(mime!=null&&!mime.isEmpty())info.append("\n").append(mime);if(modified>0)info.append("  ·  ").append(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(modified)));long opened=prefs.getLong("download_opened_"+id,0L);if(opened>0)info.append("  ·  Opened ").append(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(opened)));row.details.setText(info.toString());final int clickStatus=status;row.card.setOnClickListener(v->openDownloadedFile(id,title,mime,clickStatus));row.card.setAlpha(status==DownloadManager.STATUS_FAILED?0.82f:1f);
+    }
+
+    private void scheduleDownloadRefresh(Dialog dialog){downloadsRefreshTask=()->{if(dialog!=downloadsDialog||!dialog.isShowing())return;refreshDownloads(dialog);downloadsHandler.postDelayed(downloadsRefreshTask,850);};downloadsHandler.postDelayed(downloadsRefreshTask,850);}
+    private String downloadReasonLabel(int reason){switch(reason){case DownloadManager.PAUSED_WAITING_FOR_NETWORK:return "waiting for network";case DownloadManager.PAUSED_WAITING_TO_RETRY:return "retrying";case DownloadManager.PAUSED_QUEUED_FOR_WIFI:return "waiting for Wi-Fi";case DownloadManager.PAUSED_UNKNOWN:return "paused";default:return "paused";}}
+    private String downloadFailureLabel(int reason){switch(reason){case DownloadManager.ERROR_CANNOT_RESUME:return "Could not resume · tap to retry in browser";case DownloadManager.ERROR_DEVICE_NOT_FOUND:return "Storage unavailable";case DownloadManager.ERROR_FILE_ALREADY_EXISTS:return "File already exists";case DownloadManager.ERROR_FILE_ERROR:return "File or storage error";case DownloadManager.ERROR_HTTP_DATA_ERROR:return "Network data error";case DownloadManager.ERROR_INSUFFICIENT_SPACE:return "Not enough storage space";case DownloadManager.ERROR_TOO_MANY_REDIRECTS:return "Too many redirects";case DownloadManager.ERROR_UNHANDLED_HTTP_CODE:return "Server did not allow this download";case DownloadManager.ERROR_UNKNOWN:return "Download failed";default:return "Download failed ("+reason+")";}}
+    private String formatTransferRate(double speed){if(speed<1024)return String.format(java.util.Locale.US,"%.0f B/s",speed);if(speed<1024*1024)return String.format(java.util.Locale.US,"%.0f KB/s",speed/1024);return String.format(java.util.Locale.US,"%.1f MB/s",speed/(1024*1024));}
+    private String formatRemainingTime(long seconds){if(seconds<0)return "";if(seconds<60)return "~"+seconds+"s left";if(seconds<3600)return "~"+(seconds/60)+"m "+(seconds%60)+"s left";return "~"+(seconds/3600)+"h "+((seconds%3600)/60)+"m left";}
     private String downloadStatusLabel(int status){switch(status){case DownloadManager.STATUS_SUCCESSFUL:return "Complete · tap to preview";case DownloadManager.STATUS_FAILED:return "Failed";case DownloadManager.STATUS_RUNNING:return "Downloading";case DownloadManager.STATUS_PAUSED:return "Paused";case DownloadManager.STATUS_PENDING:return "Waiting";default:return "Download status";}}
     private String formatFileSize(long size){if(size<0)return "Size unknown";if(size<1024)return size+" B";if(size<1024*1024)return String.format(java.util.Locale.US,"%.1f KB",size/1024.0);if(size<1024L*1024L*1024L)return String.format(java.util.Locale.US,"%.1f MB",size/(1024.0*1024.0));return String.format(java.util.Locale.US,"%.2f GB",size/(1024.0*1024.0*1024.0));}
     private void openDownloadedFile(long id,String title,String mime,int status){
@@ -699,7 +752,7 @@ public class MainActivity extends Activity {
 
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(requestTitle(url));request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setAllowedOverMetered(true);request.setAllowedOverRoaming(true);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"Mraprguild Browser/"+requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();if(name==null||name.trim().isEmpty())name="download";name=name.replaceAll("[\\\\/:*?\"<>|]","_");return name.length()>140?name.substring(name.length()-140):name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.20").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini Web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser 1.3.21").setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini Web search, private browsing, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];
