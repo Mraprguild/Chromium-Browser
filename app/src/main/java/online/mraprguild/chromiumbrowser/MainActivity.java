@@ -109,6 +109,11 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private GeckoRuntime runtime;
     private GeckoSession session;
+    private final ArrayList<BrowserTab> browserTabs=new ArrayList<>();
+    private BrowserTab activeBrowserTab;
+    private long nextTabId=1;
+    private Button tabsAction;
+    private Dialog tabsDialog;
     private android.media.session.MediaSession systemMediaSession;
     private static MediaSession activeWebMediaSession;
     private boolean webMediaPlaying;
@@ -141,6 +146,15 @@ public class MainActivity extends Activity {
     private boolean newsLoading;
     private long newsFetchedAt;
     private String newsError="";
+
+    private static final class BrowserTab {
+        final long id;
+        GeckoSession session;
+        String url="about:blank";
+        String title="New tab";
+        boolean privateMode,canGoBack,canGoForward;
+        BrowserTab(long id,boolean privateMode){this.id=id;this.privateMode=privateMode;}
+    }
     private final ExecutorService newsImageExecutor=Executors.newFixedThreadPool(3);
     private final LruCache<String,Bitmap> newsImageCache=new LruCache<String,Bitmap>(12*1024){@Override protected int sizeOf(String key,Bitmap value){return Math.max(1,value.getByteCount()/1024);}};
 
@@ -233,7 +247,8 @@ public class MainActivity extends Activity {
         browserSurface=new FrameLayout(this);geckoView=new GeckoView(this);browserSurface.addView(geckoView,new FrameLayout.LayoutParams(-1,-1));startPageView=new ScrollView(this);startPageView.setFillViewport(true);startPageView.setClipToPadding(false);startPageView.setVerticalScrollBarEnabled(false);startPageRoot=new LinearLayout(this);startPageRoot.setOrientation(LinearLayout.VERTICAL);startPageRoot.setPadding(dp(20),dp(20),dp(20),dp(24));startPageView.addView(startPageRoot);browserSurface.addView(startPageView,new FrameLayout.LayoutParams(-1,-1));root.addView(browserSurface,new LinearLayout.LayoutParams(-1,0,1));renderStartPage();
         bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER);bottom.setPadding(dp(14),dp(2),dp(14),dp(2));
         backAction=actionButton("‹",this::navigateBack);forwardAction=actionButton("›",this::navigateForward);reloadAction=actionButton("↻",this::reloadCurrentPage);
-        bottom.addView(backAction,weight());bottom.addView(forwardAction,weight());bottom.addView(actionButton("⇩",this::showDownloadManager),weight());bottom.addView(actionButton("⌂",this::goHome),weight());bottom.addView(reloadAction,weight());
+        tabsAction=actionButton("▢ 1",this::showTabs);tabsAction.setTextSize(14);tabsAction.setContentDescription("Open tabs");
+        bottom.addView(backAction,weight());bottom.addView(forwardAction,weight());bottom.addView(tabsAction,weight());bottom.addView(actionButton("⇩",this::showDownloadManager),weight());bottom.addView(actionButton("⌂",this::goHome),weight());bottom.addView(reloadAction,weight());
         root.addView(bottom,new LinearLayout.LayoutParams(-1,dp(56)));
         setContentView(root);applyTheme();
     }
@@ -374,14 +389,14 @@ public class MainActivity extends Activity {
     private void reloadCurrentPage(){if(session==null){openBrowserSession(null);return;}try{session.reload();}catch(Exception ignored){}} 
     private void updateNavigationControls(){if(backAction!=null)backAction.setAlpha(canBack?1f:0.48f);if(forwardAction!=null)forwardAction.setAlpha(canForward?1f:0.48f);if(reloadAction!=null)reloadAction.setAlpha(1f);}
 
-    private void bindGeckoMediaSession(){
-        session.setMediaSessionDelegate(new MediaSession.Delegate(){
-            @Override public void onActivated(GeckoSession source,MediaSession media){activeWebMediaSession=media;}
+    private void bindGeckoMediaSession(GeckoSession targetSession,BrowserTab owner){
+        targetSession.setMediaSessionDelegate(new MediaSession.Delegate(){
+            @Override public void onActivated(GeckoSession source,MediaSession media){if(owner==activeBrowserTab)activeWebMediaSession=media;}
             @Override public void onDeactivated(GeckoSession source,MediaSession media){if(activeWebMediaSession==media){activeWebMediaSession=null;webMediaPlaying=false;stopMediaNotification();}}
-            @Override public void onMetadata(GeckoSession source,MediaSession media,MediaSession.Metadata metadata){browserPageTitle=getTitle()==null?"Web media":getTitle().toString();if(webMediaPlaying)publishMediaNotification(true);}
-            @Override public void onPlay(GeckoSession source,MediaSession media){activeWebMediaSession=media;webMediaPlaying=true;publishMediaNotification(true);}
-            @Override public void onPause(GeckoSession source,MediaSession media){webMediaPlaying=false;publishMediaNotification(false);}
-            @Override public void onStop(GeckoSession source,MediaSession media){webMediaPlaying=false;stopMediaNotification();}
+            @Override public void onMetadata(GeckoSession source,MediaSession media,MediaSession.Metadata metadata){if(owner==activeBrowserTab){browserPageTitle=owner.title==null||owner.title.isEmpty()?"Web media":owner.title;if(webMediaPlaying)publishMediaNotification(true);}}
+            @Override public void onPlay(GeckoSession source,MediaSession media){if(owner==activeBrowserTab){activeWebMediaSession=media;webMediaPlaying=true;publishMediaNotification(true);}}
+            @Override public void onPause(GeckoSession source,MediaSession media){if(owner==activeBrowserTab){webMediaPlaying=false;publishMediaNotification(false);}}
+            @Override public void onStop(GeckoSession source,MediaSession media){if(owner==activeBrowserTab){webMediaPlaying=false;stopMediaNotification();}}
         });
     }
     private void ensureSystemMediaSession(){
@@ -417,50 +432,164 @@ public class MainActivity extends Activity {
 
     private void openBrowserSession(String uri) {
         canBack=false;canForward=false;updateNavigationControls();
-        if(session!=null) { stopMediaNotification();activeWebMediaSession=null;try {session.close();} catch(Exception ignored){} }
+        if(activeBrowserTab==null){activeBrowserTab=new BrowserTab(nextTabId++,privateMode);browserTabs.add(activeBrowserTab);}
+        BrowserTab owner=activeBrowserTab;owner.privateMode=privateMode;
+        if(session!=null){
+            stopMediaNotification();activeWebMediaSession=null;
+            try{session.setFocused(false);session.setActive(false);}catch(Exception ignored){}
+            try{if(geckoView!=null)geckoView.releaseSession();}catch(Exception ignored){}
+            try{session.close();}catch(Exception ignored){}
+        }
+        String target=uri;
+        if(target==null&&!privateMode&&getLastNonConfigurationInstance() instanceof String)target=(String)getLastNonConfigurationInstance();
+        if(target==null||target.trim().isEmpty())target=homePage().isEmpty()?"about:blank":homePage();
+        owner.url=target;owner.title="New tab";owner.canGoBack=false;owner.canGoForward=false;
+        session=createBrowserSession(owner);owner.session=session;
+        session.setActive(true);session.setFocused(true);geckoView.setSession(session);
+        address.setText("about:blank".equalsIgnoreCase(target)&&homePage().isEmpty()?"":target);
+        privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);
+        setStartPageVisible("about:blank".equalsIgnoreCase(target)&&homePage().isEmpty(),false);
+        session.loadUri(target);updateNavigationControls();updateTabsAction();
+    }
+
+    private GeckoSession createBrowserSession(BrowserTab owner) {
         GeckoSessionSettings settings=new GeckoSessionSettings.Builder()
-            .usePrivateMode(privateMode)
+            .usePrivateMode(owner.privateMode)
             .useTrackingProtection(prefs.getBoolean("adblock",true))
             .userAgentMode(prefs.getBoolean("desktop_mode",false)?GeckoSessionSettings.USER_AGENT_MODE_DESKTOP:GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .viewportMode(prefs.getBoolean("desktop_mode",false)?GeckoSessionSettings.VIEWPORT_MODE_DESKTOP:GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
             .allowJavascript(prefs.getBoolean("javascript",true))
             .suspendMediaWhenInactive(!prefs.getBoolean("background_audio",true)).build();
-        session=new GeckoSession(settings);
-        bindGeckoMediaSession();
-        session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+        GeckoSession targetSession=new GeckoSession(settings);
+        bindGeckoMediaSession(targetSession,owner);
+        targetSession.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override public void onLocationChange(GeckoSession s,String url,List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture) {
-                runOnUiThread(()->{boolean home=url!=null&&"about:blank".equalsIgnoreCase(url)&&homePage().isEmpty();address.setText(home?"":(url==null?"":url));setStartPageVisible(home,true);});
+                runOnUiThread(()->{
+                    if(url!=null)owner.url=url;
+                    if(owner!=activeBrowserTab)return;
+                    boolean home=url!=null&&"about:blank".equalsIgnoreCase(url)&&homePage().isEmpty();
+                    address.setText(home?"":(url==null?"":url));setStartPageVisible(home,true);
+                });
             }
-            @Override public void onCanGoBack(GeckoSession s,boolean value){if(s!=session)return;canBack=value;runOnUiThread(MainActivity.this::updateNavigationControls);}
-            @Override public void onCanGoForward(GeckoSession s,boolean value){if(s!=session)return;canForward=value;runOnUiThread(MainActivity.this::updateNavigationControls);}
+            @Override public void onCanGoBack(GeckoSession s,boolean value){runOnUiThread(()->{owner.canGoBack=value;if(owner==activeBrowserTab){canBack=value;updateNavigationControls();}});}
+            @Override public void onCanGoForward(GeckoSession s,boolean value){runOnUiThread(()->{owner.canGoForward=value;if(owner==activeBrowserTab){canForward=value;updateNavigationControls();}});}
+            @Override public GeckoResult<GeckoSession> onNewSession(GeckoSession source,String uri) {
+                if(browserTabs.size()>=20){runOnUiThread(()->Toast.makeText(MainActivity.this,"Close a tab before opening another (20-tab limit)",Toast.LENGTH_SHORT).show());return GeckoResult.fromValue(null);}
+                BrowserTab tab=new BrowserTab(nextTabId++,owner.privateMode);tab.url=uri;tab.title="New tab";browserTabs.add(tab);tab.session=createBrowserSession(tab);switchBrowserTab(tab);updateTabsAction();return GeckoResult.fromValue(tab.session);
+            }
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s,GeckoSession.NavigationDelegate.LoadRequest request) {
-                Uri link=Uri.parse(request.uri); String scheme=link.getScheme()==null?"":link.getScheme().toLowerCase();
-                // Keep GeckoView start-page navigation internal; ACTION_VIEW would launch Android browser chooser.
-                if("about".equals(scheme)&&"blank".equalsIgnoreCase(link.getSchemeSpecificPart())) return GeckoResult.fromValue(AllowOrDeny.ALLOW);
-                if(scheme.equals("http")||scheme.equals("https")) return checkSafeBrowsing(request.uri);
-                try {startActivity(new Intent(Intent.ACTION_VIEW,link));} catch(Exception ignored){}
+                Uri link=Uri.parse(request.uri);String scheme=link.getScheme()==null?"":link.getScheme().toLowerCase();
+                if("about".equals(scheme)&&"blank".equalsIgnoreCase(link.getSchemeSpecificPart()))return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+                if(scheme.equals("http")||scheme.equals("https"))return checkSafeBrowsing(request.uri);
+                try{startActivity(new Intent(Intent.ACTION_VIEW,link));}catch(Exception ignored){}
                 return GeckoResult.fromValue(AllowOrDeny.DENY);
             }
         });
-        session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
-            @Override public void onProgressChange(GeckoSession s,int value){runOnUiThread(()->{progress.setProgress(value);progress.setVisibility(value>=100?View.GONE:View.VISIBLE);});}
-            @Override public void onPageStart(GeckoSession s,String url){runOnUiThread(()->{if(!"about:blank".equalsIgnoreCase(url))progress.setVisibility(View.VISIBLE);});}
-            @Override public void onPageStop(GeckoSession s,boolean success){runOnUiThread(()->progress.setVisibility(View.GONE));}
+        targetSession.setProgressDelegate(new GeckoSession.ProgressDelegate() {
+            @Override public void onProgressChange(GeckoSession s,int value){runOnUiThread(()->{if(owner==activeBrowserTab){progress.setProgress(value);progress.setVisibility(value>=100?View.GONE:View.VISIBLE);}});}
+            @Override public void onPageStart(GeckoSession s,String url){runOnUiThread(()->{if(owner==activeBrowserTab&&!"about:blank".equalsIgnoreCase(url))progress.setVisibility(View.VISIBLE);});}
+            @Override public void onPageStop(GeckoSession s,boolean success){runOnUiThread(()->{if(owner==activeBrowserTab)progress.setVisibility(View.GONE);});}
         });
-        session.setContentDelegate(new GeckoSession.ContentDelegate() {
-            @Override public void onTitleChange(GeckoSession s,String title){if(title!=null&&!title.isEmpty())runOnUiThread(()->setTitle(title+" · Mraprguild Browser"));}
+        targetSession.setContentDelegate(new GeckoSession.ContentDelegate() {
+            @Override public void onTitleChange(GeckoSession s,String title){if(title!=null&&!title.isEmpty())runOnUiThread(()->{owner.title=title;if(owner==activeBrowserTab){setTitle(title+" · Mraprguild Browser");browserPageTitle=title;updateTabsAction();}});}
             @Override public void onExternalResponse(GeckoSession s,org.mozilla.geckoview.WebResponse response) {
                 String mime=response.headers==null?null:response.headers.get("content-type");
                 runOnUiThread(()->download(response.uri,mime));
             }
         });
-        session.setPermissionDelegate(permissionDelegate());
-        session.open(runtime); geckoView.setSession(session);
-        String target=uri;
-        if(target==null && !privateMode && getLastNonConfigurationInstance() instanceof String) target=(String)getLastNonConfigurationInstance();
-        if(target==null||target.trim().isEmpty()) target=homePage().isEmpty()?"about:blank":homePage();
-        setStartPageVisible("about:blank".equalsIgnoreCase(target)&&homePage().isEmpty(),false);
-        session.loadUri(target);updateNavigationControls();
+        targetSession.setPermissionDelegate(permissionDelegate());
+        targetSession.open(runtime);
+        return targetSession;
+    }
+
+    private void addBrowserTab(){
+        if(browserTabs.size()>=20){Toast.makeText(this,"Close a tab before opening another (20-tab limit)",Toast.LENGTH_SHORT).show();return;}
+        BrowserTab tab=new BrowserTab(nextTabId++,privateMode);tab.url=homePage().isEmpty()?"about:blank":homePage();tab.title="New tab";browserTabs.add(tab);switchBrowserTab(tab);
+    }
+    private void switchBrowserTab(BrowserTab tab){
+        if(tab==null||!browserTabs.contains(tab))return;
+        if(tab==activeBrowserTab&&session==tab.session){updateTabsAction();return;}
+        if(session!=null){
+            try{session.setFocused(false);session.setActive(false);}catch(Exception ignored){}
+            try{if(geckoView!=null)geckoView.releaseSession();}catch(Exception ignored){}
+        }
+        activeBrowserTab=tab;privateMode=tab.privateMode;prefs.edit().putBoolean("private_mode",privateMode).apply();
+        boolean needsLoad=tab.session==null||!tab.session.isOpen();
+        if(needsLoad)tab.session=createBrowserSession(tab);
+        session=tab.session;session.setActive(true);session.setFocused(true);geckoView.setSession(session);
+        canBack=tab.canGoBack;canForward=tab.canGoForward;
+        String url=tab.url==null||tab.url.isEmpty()?(homePage().isEmpty()?"about:blank":homePage()):tab.url;
+        if(needsLoad)session.loadUri(url);
+        address.setText("about:blank".equalsIgnoreCase(url)&&homePage().isEmpty()?"":url);
+        privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);
+        setStartPageVisible("about:blank".equalsIgnoreCase(url)&&homePage().isEmpty(),false);
+        if(tab.title!=null&&!tab.title.isEmpty())setTitle(tab.title+" · Mraprguild Browser");
+        updateNavigationControls();updateTabsAction();
+    }
+    private void updateTabsAction(){
+        if(tabsAction!=null){tabsAction.setText("▢ "+browserTabs.size());tabsAction.setContentDescription(browserTabs.size()+" open tabs");}
+    }
+
+    private void showTabs(){showTabsDialog();}
+    private void showTabsDialog(){
+        if(tabsDialog!=null&&tabsDialog.isShowing())return;
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(18),dp(10),dp(18),dp(12));int surface=darkMode?0xff171a20:0xfff2f4f8;page.setBackgroundColor(surface);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=new TextView(this);title.setText("Open tabs");title.setTextSize(23);title.setTypeface(null,1);title.setTextColor(darkMode?Color.WHITE:0xff202124);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button newTab=smallButton("＋");newTab.setContentDescription("Open new tab");header.addView(newTab,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        Button close=smallButton("×");close.setContentDescription("Close tab list");header.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));page.addView(header);
+        TextView summary=new TextView(this);summary.setTextSize(12);summary.setTextColor(darkMode?0xffaeb5c1:0xff66707b);summary.setPadding(dp(3),dp(4),dp(3),dp(10));page.addView(summary);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);
+        Button closeAll=smallButton("Close all");closeAll.setTextSize(12);closeAll.setContentDescription("Close all tabs");footer.addView(closeAll,new LinearLayout.LayoutParams(0,dp(46),1));
+        Button done=smallButton("Done");done.setTextSize(12);footer.addView(done,new LinearLayout.LayoutParams(0,dp(46),1));page.addView(footer);
+        dialog.setContentView(page);dialog.setCancelable(true);tabsDialog=dialog;
+        newTab.setOnClickListener(v->{dialog.dismiss();addBrowserTab();});close.setOnClickListener(v->dialog.dismiss());done.setOnClickListener(v->dialog.dismiss());
+        closeAll.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Close all tabs?").setMessage("This closes all "+browserTabs.size()+" tabs and opens one fresh tab.").setNegativeButton("Cancel",null).setPositiveButton("Close all",(d,w)->{closeAllBrowserTabs();addBrowserTab();renderTabsDialog(dialog,list,summary);}).show());
+        dialog.setOnDismissListener(d->{if(tabsDialog==dialog)tabsDialog=null;});
+        renderTabsDialog(dialog,list,summary);
+        Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(surface));window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);window.setStatusBarColor(surface);window.setNavigationBarColor(surface);window.getDecorView().setSystemUiVisibility(darkMode?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);window.setLayout(-1,-1);}
+        dialog.show();if(window!=null)window.setLayout(-1,-1);
+    }
+    private void renderTabsDialog(Dialog dialog,LinearLayout list,TextView summary){
+        if(list==null||summary==null)return;list.removeAllViews();int privateCount=0;for(BrowserTab tab:browserTabs)if(tab.privateMode)privateCount++;
+        summary.setText(browserTabs.size()+" open "+(browserTabs.size()==1?"tab":"tabs")+"  ·  "+privateCount+" private");
+        for(BrowserTab tab:new ArrayList<>(browserTabs)){
+            boolean active=tab==activeBrowserTab;
+            LinearLayout card=new LinearLayout(this);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(12),dp(11),dp(8),dp(11));
+            card.setBackground(roundBackground(darkMode?(active?0xff30232a:0xff22252d):(active?0xffffecee:Color.WHITE),dp(17)));
+            LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.bottomMargin=dp(9);list.addView(card,cardLp);
+            String host="";try{Uri parsed=Uri.parse(tab.url);host=parsed.getHost()==null?"":parsed.getHost();}catch(Exception ignored){}
+            String letter=tab.privateMode?"◉":(host.isEmpty()?"M":host.substring(0,1).toUpperCase(java.util.Locale.ROOT));
+            TextView favicon=new TextView(this);favicon.setText(letter);favicon.setGravity(Gravity.CENTER);favicon.setTextSize(17);favicon.setTypeface(null,1);favicon.setTextColor(ACCENTS[themeIndex]);favicon.setBackground(roundBackground(darkMode?0xff3a252b:0xffffe3e5,dp(14)));card.addView(favicon,new LinearLayout.LayoutParams(dp(44),dp(44)));
+            LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);details.setPadding(dp(11),0,dp(8),0);
+            TextView name=new TextView(this);name.setText((tab.title==null||tab.title.isEmpty()?"New tab":tab.title)+(active?"  ·  ACTIVE":""));name.setTextSize(13);name.setTypeface(null,1);name.setTextColor(darkMode?Color.WHITE:0xff202124);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);details.addView(name);
+            TextView url=new TextView(this);url.setText(tab.url==null||"about:blank".equals(tab.url)?"Mraprguild Start Page":tab.url);url.setTextSize(10);url.setTextColor(darkMode?0xffaeb5c1:0xff69717d);url.setMaxLines(1);url.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);LinearLayout.LayoutParams urlLp=new LinearLayout.LayoutParams(-1,-2);urlLp.topMargin=dp(3);details.addView(url,urlLp);
+            TextView mode=new TextView(this);mode.setText((tab.privateMode?"PRIVATE":"STANDARD")+(tab.canGoBack?"  ·  BACK HISTORY":"")+(tab.canGoForward?"  ·  FORWARD HISTORY":""));mode.setTextSize(9);mode.setTypeface(null,1);mode.setTextColor(ACCENTS[themeIndex]);LinearLayout.LayoutParams modeLp=new LinearLayout.LayoutParams(-1,-2);modeLp.topMargin=dp(4);details.addView(mode,modeLp);card.addView(details,new LinearLayout.LayoutParams(0,-2,1));
+            Button closeTab=smallButton("×");closeTab.setTextSize(21);closeTab.setContentDescription("Close tab "+(tab.title==null?"New tab":tab.title));card.addView(closeTab,new LinearLayout.LayoutParams(dp(38),dp(42)));
+            card.setOnClickListener(v->{dialog.dismiss();switchBrowserTab(tab);});closeTab.setOnClickListener(v->{closeBrowserTab(tab);renderTabsDialog(dialog,list,summary);});
+        }
+    }
+    private void closeBrowserTab(BrowserTab tab){
+        if(tab==null||!browserTabs.contains(tab))return;int index=browserTabs.indexOf(tab);boolean wasActive=tab==activeBrowserTab;
+        if(wasActive){
+            stopMediaNotification();activeWebMediaSession=null;
+            try{if(tab.session!=null){tab.session.setFocused(false);tab.session.setActive(false);}}catch(Exception ignored){}
+            try{if(geckoView!=null)geckoView.releaseSession();}catch(Exception ignored){}
+            session=null;activeBrowserTab=null;
+        }
+        if(tab.session!=null)try{tab.session.close();}catch(Exception ignored){}
+        browserTabs.remove(tab);
+        if(browserTabs.isEmpty()){privateMode=false;addBrowserTab();}
+        else if(wasActive)switchBrowserTab(browserTabs.get(Math.min(index,browserTabs.size()-1)));
+        updateTabsAction();
+    }
+    private void closeAllBrowserTabs(){
+        try{if(session!=null&&geckoView!=null)geckoView.releaseSession();}catch(Exception ignored){}
+        stopMediaNotification();activeWebMediaSession=null;
+        for(BrowserTab tab:new ArrayList<>(browserTabs)){try{if(tab.session!=null){tab.session.setFocused(false);tab.session.setActive(false);tab.session.close();}}catch(Exception ignored){}}
+        browserTabs.clear();session=null;activeBrowserTab=null;canBack=false;canForward=false;updateNavigationControls();updateTabsAction();
     }
 
     private GeckoSession.PermissionDelegate permissionDelegate() {
@@ -566,6 +695,9 @@ public class MainActivity extends Activity {
         LinearLayout heading=new LinearLayout(this);heading.setOrientation(LinearLayout.VERTICAL);heading.setPadding(dp(12),0,0,0);TextView title=new TextView(this);title.setText("Browser tools");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);heading.addView(title);TextView subtitle=new TextView(this);subtitle.setText("Quick access to your browser");subtitle.setTextSize(12);subtitle.setTextColor(secondary);heading.addView(subtitle);header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         Button close=smallButton("×");close.setTextSize(26);close.setContentDescription("Close browser tools");close.setOnClickListener(v->menu.dismiss());header.addView(close,new LinearLayout.LayoutParams(dp(42),dp(42)));sheet.addView(header);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        addMenuSectionLabel(content,"TABS",secondary);
+        addMenuRow(content,menu,card,primary,secondary,"▢","Open tabs",browserTabs.size()+" open · switch or close pages",this::showTabs);
+        addMenuRow(content,menu,card,primary,secondary,"＋","New tab","Open another native browser tab",this::addBrowserTab);
         addMenuSectionLabel(content,"QUICK ACCESS",secondary);
         addMenuRow(content,menu,card,primary,secondary,"⚙","Settings","Search, privacy and browser preferences",this::showSettings);
         addMenuRow(content,menu,card,primary,secondary,"⇩","Downloads","Recent files and download progress",this::showDownloadManager);
@@ -574,7 +706,7 @@ public class MainActivity extends Activity {
         addMenuRow(content,menu,card,primary,secondary,"☆","Bookmarks","Open saved pages",this::showBookmarks);
         addMenuRow(content,menu,card,primary,secondary,"＋","Add bookmark","Save the current page",this::saveBookmark);
         addMenuRow(content,menu,card,primary,secondary,"↗","Share page","Send the current page to another app",this::sharePage);
-        addMenuRow(content,menu,card,primary,secondary,"↻","Reload page","Refresh the current website",()->{if(session!=null)session.reload();});
+        addMenuRow(content,menu,card,primary,secondary,"↻","Reload page","Refresh the current website",this::reloadCurrentPage);
         addMenuSectionLabel(content,"PRIVACY & APP",secondary);
         addMenuRow(content,menu,card,primary,secondary,"◉",privateMode?"Private browsing: On":"Private browsing","Open a reduced-persistence session",this::togglePrivateMode);
         addMenuRow(content,menu,card,primary,secondary,"●","Site permissions","Review camera, microphone and location access",this::permissionStatus);
@@ -724,7 +856,7 @@ public class MainActivity extends Activity {
         View separator=new View(this);separator.setBackgroundColor(darkMode?0xff41454e:0xffdfe2e8);LinearLayout.LayoutParams sepLp=new LinearLayout.LayoutParams(dp(1),dp(28));sepLp.setMargins(dp(7),0,dp(12),0);header.addView(separator,sepLp);
         TextView brand=new TextView(this);brand.setText("M");brand.setTextSize(24);brand.setTypeface(null,1);brand.setTextColor(accent);brand.setGravity(Gravity.CENTER);header.addView(brand,new LinearLayout.LayoutParams(dp(32),-2));
         TextView title=new TextView(this);title.setText("Settings");title.setTextSize(20);title.setTypeface(null,1);title.setTextColor(primary);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=dp(10);header.addView(title,titleLp);
-        TextView version=new TextView(this);version.setText("1.3.21");version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
+        TextView version=new TextView(this);version.setText(APP_VERSION);version.setTextSize(11);version.setTextColor(secondary);header.addView(version);
         page.addView(header,new LinearLayout.LayoutParams(-1,dp(62)));
         android.widget.FrameLayout progressFrame=new android.widget.FrameLayout(this);progressFrame.setBackground(roundBackground(darkMode?0xff343841:0xffe1e4e9,dp(4)));LinearLayout.LayoutParams progressLp=new LinearLayout.LayoutParams(-1,dp(4));progressLp.setMargins(dp(18),dp(10),dp(18),dp(8));page.addView(progressFrame,progressLp);View progressMark=new View(this);progressMark.setBackground(roundBackground(accent,dp(4)));android.widget.FrameLayout.LayoutParams markLp=new android.widget.FrameLayout.LayoutParams(0,-1,Gravity.LEFT);progressFrame.addView(progressMark,markLp);progressFrame.post(()->{android.view.ViewGroup.LayoutParams lp=progressMark.getLayoutParams();lp.width=progressFrame.getWidth()/2;progressMark.setLayoutParams(lp);});
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setPadding(0,dp(2),0,dp(12));LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -825,7 +957,7 @@ public class MainActivity extends Activity {
     private void saveBookmark(){String url=currentUrl();if(url.isEmpty()||"about:blank".equalsIgnoreCase(url)){Toast.makeText(this,"Open a page before saving a bookmark",Toast.LENGTH_SHORT).show();return;}Set<String> saved=new LinkedHashSet<>(prefs.getStringSet(BOOKMARKS,new LinkedHashSet<>()));saved.add(url);prefs.edit().putStringSet(BOOKMARKS,saved).apply();Toast.makeText(this,"Bookmark saved",Toast.LENGTH_SHORT).show();}
     private void showBookmarks(){List<String> list=new ArrayList<>(prefs.getStringSet(BOOKMARKS,new LinkedHashSet<>()));if(list.isEmpty()){Toast.makeText(this,"No bookmarks yet",Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle("Bookmarks").setItems(list.toArray(new String[0]),(d,i)->navigate(list.get(i))).setNegativeButton("Close",null).setNeutralButton("Remove all",(d,i)->prefs.edit().remove(BOOKMARKS).apply()).show();}
     private void sharePage(){Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,currentUrl());startActivity(Intent.createChooser(i,"Share page"));}
-    private void confirmClearData(){new AlertDialog.Builder(this).setTitle("Clear browsing data?").setMessage("Clear GeckoView website data, cookies, cache, and current session history?").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{if(session!=null)session.close();runtime.getStorageController().clearData(org.mozilla.geckoview.StorageController.ClearFlags.ALL).accept(value->runOnUiThread(()->{openBrowserSession(homePage());Toast.makeText(this,"Browsing data cleared",Toast.LENGTH_SHORT).show();}),error->runOnUiThread(()->Toast.makeText(this,"Could not clear all browser data",Toast.LENGTH_SHORT).show()));}).show();}
+    private void confirmClearData(){new AlertDialog.Builder(this).setTitle("Clear browsing data?").setMessage("Clear GeckoView website data, cookies, cache, and current session history? Open tabs will close.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->runtime.getStorageController().clearData(org.mozilla.geckoview.StorageController.ClearFlags.ALL).accept(value->runOnUiThread(()->{closeAllBrowserTabs();privateMode=false;addBrowserTab();Toast.makeText(this,"Browsing data cleared",Toast.LENGTH_SHORT).show();}),error->runOnUiThread(()->Toast.makeText(this,"Could not clear all browser data",Toast.LENGTH_SHORT).show()))).show();}
     private boolean locationPermissionGranted(){
         return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
     }
@@ -977,7 +1109,7 @@ public class MainActivity extends Activity {
 
     private void download(String url,String mime){if(url==null)return;try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setTitle(requestTitle(url));request.setMimeType(mime);request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setAllowedOverMetered(true);request.setAllowedOverRoaming(true);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"Mraprguild Browser/"+requestTitle(url));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Could not start download",Toast.LENGTH_SHORT).show();}}
     private String requestTitle(String url){String name=Uri.parse(url).getLastPathSegment();if(name==null||name.trim().isEmpty())name="download";name=name.replaceAll("[\\\\/:*?\"<>|]","_");return name.length()>140?name.substring(name.length()-140):name;}
-    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser "+APP_VERSION).setMessage("Native Android browser powered by Mozilla GeckoView. Includes visual templates, custom browser backgrounds, Gemini Web search, private browsing, Google Safe Browsing through a user-configured backend, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
+    private void showAbout(){new AlertDialog.Builder(this).setTitle("Mraprguild Browser "+APP_VERSION).setMessage("Native Android browser powered by Mozilla GeckoView. Includes multi-tab browsing, visual templates, custom browser backgrounds, Gemini Web search, private browsing, Google Safe Browsing through a user-configured backend, tracker protection, DNS-over-HTTPS, download history with media and PDF previews, and desktop mode.").setPositiveButton("OK",null).show();}
 
     private void applyTheme(){
         if(root==null)return;int bg=darkMode?0xff111318:0xfff4f5f7;int panel=darkMode?0xff20232a:Color.WHITE;int text=darkMode?Color.WHITE:0xff202124;int soft=darkMode?0xff30343c:0xffe7e9ed;int accent=ACCENTS[themeIndex];
@@ -1016,5 +1148,5 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){if(session!=null&&canBack)navigateBack();else super.onBackPressed();}
     @Override public Object onRetainNonConfigurationInstance(){return privateMode?null:currentUrl();}
-    @Override protected void onDestroy(){if(updateReceiverRegistered&&updateDownloadReceiver!=null){try{unregisterReceiver(updateDownloadReceiver);}catch(Exception ignored){}updateReceiverRegistered=false;}if(pendingAndroidPermission!=null){pendingAndroidPermission.reject();pendingAndroidPermission=null;}if(session!=null){try{session.close();}catch(Exception ignored){}}if(runtime!=null)runtime.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){if(updateReceiverRegistered&&updateDownloadReceiver!=null){try{unregisterReceiver(updateDownloadReceiver);}catch(Exception ignored){}updateReceiverRegistered=false;}if(pendingAndroidPermission!=null){pendingAndroidPermission.reject();pendingAndroidPermission=null;}closeAllBrowserTabs();if(runtime!=null)runtime.shutdown();super.onDestroy();}
 }
