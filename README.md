@@ -45,10 +45,27 @@ Or, with Gradle 8.13 installed:
 gradle --no-daemon assembleDebug
 ```
 
+## Configure signed GitHub releases
+
+The GitHub workflow can build the signed `release` APKs with a permanent signing key. The keystore and passwords are never stored in this repository. In **Repository → Settings → Secrets and variables → Actions**, add these repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64 text of `Mraprguild-Browser-release-key.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | Contents of the private password file |
+| `ANDROID_KEY_ALIAS` | `mraprguild-browser` |
+| `ANDROID_KEY_PASSWORD` | Same password as the keystore password file |
+
+On Linux, create the base64 value with `base64 -w 0 Mraprguild-Browser-release-key.jks`. In PowerShell, use `[Convert]::ToBase64String([IO.File]::ReadAllBytes('Mraprguild-Browser-release-key.jks'))`. Paste the result into GitHub’s secret form and clear it from the clipboard afterward. Do not add the `.jks` or password file to GitHub source.
+
+After saving all four secrets, open **Actions → Build Android APK → Run workflow**, set **Publish a signed public APK release** to `true`, and run it. It builds the signed APKs and publishes v1.3.24. Without all four secrets, the workflow builds only the debug APKs and skips public release publishing.
+
+This key’s SHA-1 is `4F:29:C1:F9:F9:77:F0:6E:C5:E9:84:A5:6A:93:0A:A0:F7:A6:D0:C8`. The existing v1.3.23 APKs are debug-signed and do not match this certificate; users installing the first release signed by this key may need to uninstall the old APK before installing it. Keep the keystore and password backed up securely. Every later update must use the same signing key.
+
 ## App identity
 
 - Application ID: `online.mraprguild.chromiumbrowser`
-- Version: `1.3.23`
+- Version: `1.3.24`
 - Minimum Android version: Android 8.0 (API 26)
 - Compile/target SDK: API 36
 - Java: 17; Android Gradle Plugin 8.13.2; Gradle 8.13
