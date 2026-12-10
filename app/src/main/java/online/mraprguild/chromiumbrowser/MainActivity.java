@@ -244,7 +244,7 @@ public class MainActivity extends Activity {
     private final class QuickAccessIcon extends View{
         private final String label,url;private final boolean custom;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         QuickAccessIcon(String label,String url,boolean custom){super(MainActivity.this);this.label=label;this.url=url;this.custom=custom;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-        private void setPaint(int color,Paint.Style style,float width){paint.reset();paint.setAntiAlias(true);paint.setColor(color);paint.setStyle(style);paint.setStrokeWidth(dp(width));paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);}
+        private void setPaint(int color,Paint.Style style,float width){paint.reset();paint.setAntiAlias(true);paint.setColor(color);paint.setStyle(style);paint.setStrokeWidth(width*getResources().getDisplayMetrics().density);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);}
         @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);canvas.save();canvas.translate(getWidth()/2f,getHeight()/2f);canvas.scale(dp(1),dp(1));float s=1f;String key=label.toLowerCase(java.util.Locale.ROOT);
             if("google".equals(key)){drawGoogle(canvas);}
             else if("youtube".equals(key)){setPaint(0xffff0033,Paint.Style.FILL,0);canvas.drawRoundRect(-16,-11,16,11,5,5,paint);Path play=new Path();play.moveTo(-4,-7);play.lineTo(8,0);play.lineTo(-4,7);play.close();setPaint(Color.WHITE,Paint.Style.FILL,0);canvas.drawPath(play,paint);}
