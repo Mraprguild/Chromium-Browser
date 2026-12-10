@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111216">
+  <meta name="description" content="Mraprguild Browser Safe Browsing service status and API information.">
+  <title>Mraprguild Safe Browsing</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #101115; color: #f4f4f6; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 28px 18px; background: radial-gradient(ellipse at 50% 0%, #3a111b 0, #191418 34%, #101115 72%); }
+    main { width: min(100%, 680px); border: 1px solid #393238; border-radius: 28px; padding: clamp(24px, 6vw, 48px); background: linear-gradient(145deg, #1b1b20, #141418); box-shadow: 0 28px 90px #0008; }
+    .brand { display: flex; gap: 14px; align-items: center; margin-bottom: 34px; }
+    .mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; color: white; font-size: 25px; font-weight: 850; background: linear-gradient(145deg, #ff5265, #a80e27); box-shadow: 0 8px 26px #d522443b; }
+    .brand strong { display: block; font-size: 15px; letter-spacing: .09em; text-transform: uppercase; }
+    .brand span { display: block; margin-top: 4px; color: #a4a0a5; font-size: 13px; }
+    .eyebrow { color: #ff7483; font-size: 12px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 12px 0; font-size: clamp(32px, 7vw, 48px); line-height: 1.06; letter-spacing: -.04em; }
+    .intro { max-width: 540px; color: #bcb9c0; font-size: 16px; line-height: 1.65; }
+    .status { display: flex; align-items: center; gap: 11px; margin: 28px 0; padding: 15px 17px; border: 1px solid #38383e; border-radius: 16px; background: #111216; color: #d8d6db; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #f3b64a; box-shadow: 0 0 14px #f3b64a66; }
+    .dot.ok { background: #52d69a; box-shadow: 0 0 14px #52d69a66; }
+    .dot.error { background: #ff6678; box-shadow: 0 0 14px #ff667866; }
+    .section-title { margin: 30px 0 12px; font-size: 14px; color: #f3f0f2; }
+    .endpoint { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid #302e33; color: #bbb8c0; font-size: 14px; }
+    code { color: #ff9ba6; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .method { color: #86828a; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+    footer { margin-top: 28px; color: #858189; font-size: 12px; line-height: 1.6; }
+    @media (max-width: 440px) { main { border-radius: 22px; } .endpoint { align-items: flex-start; flex-direction: column; gap: 5px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><div class="mark" aria-hidden="true">M</div><div><strong>Mraprguild Browser</strong><span>Protection service</span></div></div>
+    <div class="eyebrow">Safe Browsing API</div>
+    <h1>Browse with more confidence.</h1>
+    <p class="intro">This service checks submitted web addresses against Google Safe Browsing threat data for Mraprguild Browser. Your API credential is stored on the server and is never included in this page.</p>
+    <div class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="status">Checking service status…</span></div>
+    <h2 class="section-title">Service endpoints</h2>
+    <div class="endpoint"><span><code>GET /health</code></span><span class="method">STATUS</span></div>
+    <div class="endpoint"><span><code>POST /check</code></span><span class="method">URL LOOKUP</span></div>
+    <footer>URL checks are sent to this Worker and Google Safe Browsing. Avoid entering sensitive URLs. This information page does not perform a lookup.</footer>
+  </main>
+  <script>
+    const dot = document.getElementById("dot");
+    const status = document.getElementById("status");
+    fetch("/health", { cache: "no-store" })
+      .then((response) => { if (!response.ok) throw new Error("offline"); return response.json(); })
+      .then((data) => {
+        dot.classList.add("ok");
+        status.textContent = data.ok ? "Service is online" : "Service response received";
+      })
+      .catch(() => {
+        dot.classList.add("error");
+        status.textContent = "Service status unavailable";
+      });
+  </script>
+</body>
+</html>
