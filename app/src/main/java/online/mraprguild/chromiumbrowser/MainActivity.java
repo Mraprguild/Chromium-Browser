@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
     private static final String DEFAULT_HOME="";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
     private static final String NEWS_BACKEND_URL="https://mraprguild-safe-browsing.mraprguild-cloud-sync.workers.dev/news";
-    private static final String APP_VERSION="1.3.33";
+    private static final String APP_VERSION="1.3.34";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -284,18 +284,24 @@ public class MainActivity extends Activity {
         int max=audioManager==null?15:Math.max(1,audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
         int current=audioManager==null?7:audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
         volumeSlider=new VerticalMediaSlider(this,"♪",ACCENTS[themeIndex],Math.round(100f*current/max),value->{if(audioManager!=null){int maxVolume=audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Math.round(maxVolume*value/100f),0);}});
-        volumeSlider.setElevation(dp(8));FrameLayout.LayoutParams left=new FrameLayout.LayoutParams(dp(60),dp(220),Gravity.LEFT|Gravity.CENTER_VERTICAL);left.leftMargin=dp(12);fullscreenLayer.addView(volumeSlider,left);
+        volumeSlider.setElevation(dp(8));FrameLayout.LayoutParams volumeLp=new FrameLayout.LayoutParams(dp(64),dp(220),Gravity.RIGHT|Gravity.CENTER_VERTICAL);volumeLp.rightMargin=dp(12);fullscreenLayer.addView(volumeSlider,volumeLp);
         float initialBrightness=currentWindowBrightness();brightnessSlider=new VerticalMediaSlider(this,"☼",ACCENTS[themeIndex],Math.round(initialBrightness*100f),value->{WindowManager.LayoutParams p=getWindow().getAttributes();p.screenBrightness=value/100f;getWindow().setAttributes(p);});
-        brightnessSlider.setElevation(dp(8));FrameLayout.LayoutParams right=new FrameLayout.LayoutParams(dp(60),dp(220),Gravity.RIGHT|Gravity.CENTER_VERTICAL);right.rightMargin=dp(12);fullscreenLayer.addView(brightnessSlider,right);
-        Button close=smallButton("✕");close.setTextColor(Color.WHITE);close.setBackground(roundBackground(0xc922252c,dp(24)));close.setContentDescription("Exit full screen");close.setOnClickListener(v->exitVideoFullscreen(true));FrameLayout.LayoutParams closeLp=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.RIGHT);closeLp.setMargins(0,dp(12),dp(12),0);fullscreenLayer.addView(close,closeLp);
+        brightnessSlider.setElevation(dp(8));FrameLayout.LayoutParams brightnessLp=new FrameLayout.LayoutParams(dp(64),dp(220),Gravity.LEFT|Gravity.CENTER_VERTICAL);brightnessLp.leftMargin=dp(12);fullscreenLayer.addView(brightnessSlider,brightnessLp);
     }
     private float currentWindowBrightness(){float b=getWindow().getAttributes().screenBrightness;if(b>=0f)return Math.max(0f,Math.min(1f,b));try{return Math.max(0f,Math.min(1f,android.provider.Settings.System.getInt(getContentResolver(),android.provider.Settings.System.SCREEN_BRIGHTNESS,140)/255f));}catch(Exception ignored){return 0.55f;}}
     private void enterVideoFullscreen(){
         if(videoFullscreen||fullscreenLayer==null)return;videoFullscreen=true;previousRequestedOrientation=getRequestedOrientation();previousSystemUiVisibility=getWindow().getDecorView().getSystemUiVisibility();previousWindowBrightness=getWindow().getAttributes().screenBrightness;
-        if(prefs.getBoolean("video_auto_rotate",true))setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+        if(prefs.getBoolean("video_auto_rotate",true))setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
         top.setVisibility(View.GONE);bottom.setVisibility(View.GONE);privateBadge.setVisibility(View.GONE);progress.setVisibility(View.GONE);
-        fullscreenLayer.setVisibility(View.VISIBLE);fullscreenLayer.setBackgroundColor(0x16000000);fullscreenLayer.bringToFront();volumeSlider.setVisibility(View.VISIBLE);brightnessSlider.setVisibility(View.VISIBLE);volumeSlider.invalidate();brightnessSlider.setValue(Math.round(currentWindowBrightness()*100f));
+        fullscreenLayer.setVisibility(View.VISIBLE);fullscreenLayer.setBackgroundColor(Color.TRANSPARENT);fullscreenLayer.bringToFront();volumeSlider.setVisibility(View.VISIBLE);brightnessSlider.setVisibility(View.VISIBLE);volumeSlider.invalidate();brightnessSlider.setValue(Math.round(currentWindowBrightness()*100f));browserSurface.post(this::resizeFullscreenSliders);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+    private void resizeFullscreenSliders(){
+        if(!videoFullscreen||browserSurface==null||volumeSlider==null||brightnessSlider==null)return;
+        int h=Math.max(dp(240),Math.min(browserSurface.getHeight()-dp(40),dp(500)));
+        android.view.ViewGroup.LayoutParams volume=volumeSlider.getLayoutParams(),brightness=brightnessSlider.getLayoutParams();
+        if(volume!=null){volume.height=h;volumeSlider.setLayoutParams(volume);}
+        if(brightness!=null){brightness.height=h;brightnessSlider.setLayoutParams(brightness);}
     }
     private void exitVideoFullscreen(boolean notifyPage){
         if(!videoFullscreen)return;videoFullscreen=false;if(notifyPage&&session!=null)try{session.exitFullScreen();}catch(Exception ignored){}
@@ -933,7 +939,7 @@ public class MainActivity extends Activity {
             addSettingsToggle(cardColor,primary,secondary,"▣","Desktop site","Request desktop layout and desktop user agent",prefs.getBoolean("desktop_mode",false),enabled->{prefs.edit().putBoolean("desktop_mode",enabled).apply();reopenCurrent();});
             addSettingsToggle(cardColor,primary,secondary,"</>","JavaScript","Allow websites to run scripts",prefs.getBoolean("javascript",true),enabled->{prefs.edit().putBoolean("javascript",enabled).apply();reopenCurrent();});
             addSettingsToggle(cardColor,primary,secondary,"♫","Background audio","Keep supported web audio playing with lock-screen controls",prefs.getBoolean("background_audio",true),enabled->{prefs.edit().putBoolean("background_audio",enabled).apply();reopenCurrent();});
-            addSettingsToggle(cardColor,primary,secondary,"⟳","Auto-rotate video","Follow Android rotation preference in full-screen video",prefs.getBoolean("video_auto_rotate",true),enabled->prefs.edit().putBoolean("video_auto_rotate",enabled).apply());
+            addSettingsToggle(cardColor,primary,secondary,"⟳","Auto-rotate video","Rotate full-screen video using device sensors, even if Android auto-rotate is off",prefs.getBoolean("video_auto_rotate",true),enabled->prefs.edit().putBoolean("video_auto_rotate",enabled).apply());
         });
         addSettingsSection(content,"PRIVACY & SECURITY","Control site data and protection",cardColor,primary,secondary,()->{
             addSettingsToggle(cardColor,primary,secondary,"◇","Ad and tracker protection","Block known trackers using GeckoView protection",prefs.getBoolean("adblock",true),enabled->{prefs.edit().putBoolean("adblock",enabled).apply();reopenCurrent();});
@@ -1214,6 +1220,7 @@ public class MainActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration configuration){
         super.onConfigurationChanged(configuration);boolean systemDark=(configuration.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         if(darkMode!=systemDark){darkMode=systemDark;applyTheme();refreshSettingsIfVisible();}
+        if(videoFullscreen&&browserSurface!=null)browserSurface.post(this::resizeFullscreenSliders);
     }
     @Override public void onBackPressed(){if(videoFullscreen){exitVideoFullscreen(true);return;}if(session!=null&&canBack)navigateBack();else super.onBackPressed();}
     @Override public Object onRetainNonConfigurationInstance(){return privateMode?null:currentUrl();}
