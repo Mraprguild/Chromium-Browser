@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
     private static final String DEFAULT_HOME="";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
     private static final String NEWS_BACKEND_URL="https://mraprguild-safe-browsing.mraprguild-cloud-sync.workers.dev/news";
-    private static final String APP_VERSION="1.3.32";
+    private static final String APP_VERSION="1.3.33";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -142,6 +142,9 @@ public class MainActivity extends Activity {
     private Runnable downloadsRefreshTask;
     private final Map<Long,DownloadProgressRow> downloadRows=new LinkedHashMap<>();
     private final Map<String,Bitmap> shortcutFaviconCache=new LinkedHashMap<>();
+    private volatile boolean updateCheckInProgress;
+    private boolean updateDialogShown;
+    private String pendingUpdateVersion="",pendingUpdateNotes="";
     private boolean videoFullscreen;
     private int previousRequestedOrientation, previousSystemUiVisibility;
     private float previousWindowBrightness=-1f;
@@ -226,6 +229,7 @@ public class MainActivity extends Activity {
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(ublock?"Connect uBlockDNS":"Custom DNS-over-HTTPS").setView(body).setNegativeButton("Cancel",null).setPositiveButton("Save",null);
         if(ublock)builder.setNeutralButton("Open setup",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://ublockdns.com")));}catch(Exception ignored){}});
         AlertDialog dialog=builder.create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String value=endpoint.getText().toString().trim();boolean valid=ublock?validUblockDns(value):validCustomDns(value);if(!valid){endpoint.setError(ublock?"Paste the HTTPS device URL from my.ublockdns.com":"Enter a valid HTTPS DoH URL");return;}prefs.edit().putString(prefKey,value).putString("dns_provider",provider).apply();applyDnsProvider(provider);dialog.dismiss();refreshSettingsIfVisible();Toast.makeText(this,ublock?"uBlockDNS connected for this browser":"Custom browser DNS saved",Toast.LENGTH_SHORT).show();}));
+        dialog.setOnDismissListener(d->updateDialogShown=false);
         dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENTS[themeIndex]);
     }
     private void showDnsProviderPicker(){
@@ -754,6 +758,7 @@ public class MainActivity extends Activity {
         addMenuRow(content,menu,card,primary,secondary,"＋","Add bookmark","Save the current page",this::saveBookmark);
         addMenuRow(content,menu,card,primary,secondary,"↗","Share page","Send the current page to another app",this::sharePage);
         addMenuRow(content,menu,card,primary,secondary,"↻","Reload page","Refresh the current website",this::reloadCurrentPage);
+        addMenuRow(content,menu,card,primary,secondary,"⇧","Check for updates","Check GitHub for the latest public APK",()->checkForUpdate(true));
         addMenuSectionLabel(content,"PRIVACY & APP",secondary);
         addMenuRow(content,menu,card,primary,secondary,"◉",privateMode?"Private browsing: On":"Private browsing","Open a reduced-persistence session",this::togglePrivateMode);
         addMenuRow(content,menu,card,primary,secondary,"●","Site permissions","Review camera, microphone and location access",this::permissionStatus);
@@ -773,22 +778,36 @@ public class MainActivity extends Activity {
         LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(12),0,dp(8),0);TextView name=new TextView(this);name.setText(title);name.setTextSize(14);name.setTypeface(null,1);name.setTextColor(primary);name.setSingleLine(true);copy.addView(name);TextView caption=new TextView(this);caption.setText(detail);caption.setTextSize(11);caption.setTextColor(secondary);caption.setSingleLine(true);caption.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams captionLp=new LinearLayout.LayoutParams(-1,-2);captionLp.topMargin=dp(2);copy.addView(caption,captionLp);row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=new TextView(this);arrow.setText("›");arrow.setTextSize(23);arrow.setTextColor(secondary);arrow.setGravity(Gravity.CENTER);row.addView(arrow,new LinearLayout.LayoutParams(dp(22),dp(38)));
         row.setContentDescription(title+". "+detail);row.setOnClickListener(v->{menu.dismiss();new Handler(Looper.getMainLooper()).postDelayed(action,90);});
     }
-    private void checkForUpdate(){
+    private void checkForUpdate(){checkForUpdate(false);}
+    private void checkForUpdate(boolean manual){
+        if(updateCheckInProgress)return;updateCheckInProgress=true;
         new Thread(()->{
             HttpURLConnection connection=null;
             try{
                 connection=(HttpURLConnection)new URL(LATEST_RELEASE_API).openConnection();
-                connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(7000);
+                connection.setRequestMethod("GET");connection.setConnectTimeout(10000);connection.setReadTimeout(10000);
                 connection.setRequestProperty("Accept","application/vnd.github+json");connection.setRequestProperty("User-Agent","Mraprguild-Browser-Android");
-                if(connection.getResponseCode()!=200)return;
+                int status=connection.getResponseCode();
+                if(status!=200)throw new java.io.IOException("GitHub returned HTTP "+status);
                 StringBuilder json=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null)json.append(line);}
                 JSONObject release=new JSONObject(json.toString());String tag=release.optString("tag_name","").trim();
                 if(tag.startsWith("v")||tag.startsWith("V"))tag=tag.substring(1);
-                if(tag.isEmpty()||!isNewerVersion(tag,APP_VERSION))return;
+                if(tag.isEmpty())throw new java.io.IOException("Missing GitHub release version");
+                if(!isNewerVersion(tag,APP_VERSION)){
+                    if(manual)runOnUiThread(()->Toast.makeText(this,"Mraprguild Browser is up to date.",Toast.LENGTH_SHORT).show());
+                    return;
+                }
                 String version=tag;String notes=release.optString("body","").trim();
-                runOnUiThread(()->{if(!isFinishing()&&!prefs.getBoolean("update_prompted_"+version,false)){prefs.edit().putBoolean("update_prompted_"+version,true).apply();showUpdateDialog(version,notes);}});
-            }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
+                runOnUiThread(()->presentUpdateDialog(version,notes));
+            }catch(Exception e){
+                if(manual)runOnUiThread(()->Toast.makeText(this,"Could not check GitHub for updates. Check your internet connection.",Toast.LENGTH_LONG).show());
+            }finally{if(connection!=null)connection.disconnect();updateCheckInProgress=false;}
         },"browser-update-check").start();
+    }
+    private void presentUpdateDialog(String version,String notes){
+        pendingUpdateVersion=version;pendingUpdateNotes=notes;
+        if(!activityResumed||isFinishing()||updateDialogShown)return;
+        updateDialogShown=true;pendingUpdateVersion="";pendingUpdateNotes="";showUpdateDialog(version,notes);
     }
     private void registerUpdateDownloadReceiver(){
         updateDownloadReceiver=new BroadcastReceiver(){
@@ -830,7 +849,7 @@ public class MainActivity extends Activity {
         }
         boolean arm64=false;
         for(String abi:Build.SUPPORTED_ABIS)if("arm64-v8a".equals(abi)){arm64=true;break;}
-        String apkName=arm64?"app-arm64-v8a-debug.apk":"app-armeabi-v7a-debug.apk";
+        String apkName=arm64?"app-arm64-v8a-release.apk":"app-armeabi-v7a-release.apk";
         String downloadUrl="https://github.com/Mraprguild/Chromium-Browser/releases/download/v"+version+"/"+apkName;
         try{
             DownloadManager.Request request=new DownloadManager.Request(Uri.parse(downloadUrl));
@@ -1187,6 +1206,7 @@ public class MainActivity extends Activity {
             else{prefs.edit().remove("update_prompted_"+version).apply();Toast.makeText(this,"Allow installs for Mraprguild Browser in Android settings to continue.",Toast.LENGTH_LONG).show();}
         }
         if(canInstall){long id=prefs.getLong("update_download_id",-1L);if(id!=-1L)handleUpdateDownload(id);}
+        if(!pendingUpdateVersion.isEmpty()&&!updateDialogShown){String version=pendingUpdateVersion,notes=pendingUpdateNotes;presentUpdateDialog(version,notes);}
     }
     @Override protected void onPause(){activityResumed=false;super.onPause();}
 
