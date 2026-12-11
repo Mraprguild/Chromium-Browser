@@ -81,8 +81,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release-v1-3-35:
-    if: needs.build.outputs.release_signing_ready == 'true' && ((github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish Mraprguild Browser v1.3.35')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
+  release-v1-3-36:
+    if: needs.build.outputs.release_signing_ready == 'true' && ((github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish Mraprguild Browser v1.3.36')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -97,13 +97,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.35 --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload v1.3.35 release-apks/*.apk --repo "${{ github.repository }}" --clobber
+          if gh release view v1.3.36 --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload v1.3.36 release-apks/*.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create v1.3.35 release-apks/*.apk \
+            gh release create v1.3.36 release-apks/*.apk \
               --repo "${{ github.repository }}" \
-              --title "Mraprguild Browser v1.3.35" \
-              --notes "Mraprguild Browser 1.3.35 fixes fullscreen slider visibility by attaching brightness and volume controls above GeckoView’s video surface. Both full-height sliders remain visible in YouTube and other fullscreen web videos; brightness is on the left and volume on the right. Android 8.0 or newer."
+              --title "Mraprguild Browser v1.3.36" \
+              --notes "Mraprguild Browser 1.3.36 removes the browser-added brightness and volume sliders from fullscreen video. Video websites retain their own player controls, and fullscreen auto-rotation remains available. Android 8.0 or newer."
           fi
-          release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq '.[] | select(.tag_name == "v1.3.35") | .id' | head -n 1)"
+          release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq '.[] | select(.tag_name == "v1.3.36") | .id' | head -n 1)"
           gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" -F draft=false --jq .draft
