@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
     private static final String DEFAULT_HOME="";
     private static final String LATEST_RELEASE_API="https://api.github.com/repos/Mraprguild/Chromium-Browser/releases/latest";
     private static final String NEWS_BACKEND_URL="https://mraprguild-safe-browsing.mraprguild-cloud-sync.workers.dev/news";
-    private static final String APP_VERSION="1.3.35";
+    private static final String APP_VERSION="1.3.36";
     private static final int REQUEST_INITIAL_SETUP=4105;
     private static final String[] DNS_NAMES={"System DNS","Google","Control D","Quad9","OpenDNS Home","Cloudflare","AdGuard DNS","CleanBrowsing","Custom DoH","uBlockDNS"};
     private static final String[] DNS_PRIMARY={"Automatic","8.8.8.8","76.76.2.0","9.9.9.9","208.67.222.222","1.1.1.1","94.140.14.14","185.228.168.9","Custom URL","Profile DoH URL"};
@@ -147,30 +147,11 @@ public class MainActivity extends Activity {
     private String pendingUpdateVersion="",pendingUpdateNotes="";
     private boolean videoFullscreen;
     private int previousRequestedOrientation, previousSystemUiVisibility;
-    private float previousWindowBrightness=-1f;
-    private FrameLayout fullscreenLayer;
-    private VerticalMediaSlider volumeSlider, brightnessSlider;
-    private android.media.AudioManager audioManager;
     private LinearLayout newsContainer;
     private final List<JSONObject> newsArticles=new ArrayList<>();
     private boolean newsLoading;
     private long newsFetchedAt;
     private String newsError="";
-
-    private final class VerticalMediaSlider extends View {
-        interface Listener { void onProgress(int value); }
-        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final String glyph;
-        private final Listener listener;
-        private int value=50;
-        private final int accent;
-        VerticalMediaSlider(Context context,String glyph,int accent,int initial,Listener listener){super(context);this.glyph=glyph;this.accent=accent;this.value=Math.max(0,Math.min(100,initial));this.listener=listener;setContentDescription(glyph.equals("☼")?"Screen brightness":"Media volume");setFocusable(true);}
-        void setValue(int next){value=Math.max(0,Math.min(100,next));invalidate();}
-        private void updateAt(float y){float top=dp(42),bottom=getHeight()-dp(40);int next=Math.round(100f*(bottom-y)/Math.max(1f,bottom-top));next=Math.max(0,Math.min(100,next));if(next!=value){value=next;invalidate();if(listener!=null)listener.onProgress(value);}}
-        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float w=getWidth(),h=getHeight(),cx=w/2f,top=dp(50),bottom=h-dp(46);paint.setColor(0xf222252c);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(new RectF(0,0,w,h),dp(24),dp(24),paint);paint.setColor(Color.WHITE);paint.setTextSize(dp(20));paint.setTextAlign(Paint.Align.CENTER);canvas.drawText(glyph,cx,dp(27),paint);paint.setTextSize(dp(8));canvas.drawText(glyph.equals("☼")?"BRIGHT":"VOLUME",cx,dp(42),paint);paint.setColor(0x88ffffff);canvas.drawRoundRect(new RectF(cx-dp(4),top,cx+dp(4),bottom),dp(4),dp(4),paint);float thumbY=bottom-(bottom-top)*value/100f;paint.setColor(accent);canvas.drawRoundRect(new RectF(cx-dp(4),thumbY,cx+dp(4),bottom),dp(4),dp(4),paint);canvas.drawCircle(cx,thumbY,dp(10),paint);paint.setColor(Color.WHITE);paint.setTextSize(dp(10));canvas.drawText(value+"%",cx,h-dp(15),paint);}
-        @Override public boolean onTouchEvent(android.view.MotionEvent event){if(event.getAction()==android.view.MotionEvent.ACTION_DOWN||event.getAction()==android.view.MotionEvent.ACTION_MOVE){updateAt(event.getY());return true;}if(event.getAction()==android.view.MotionEvent.ACTION_UP){updateAt(event.getY());performClick();return true;}return true;}
-        @Override public boolean performClick(){super.performClick();return true;}
-    }
 
     private static final class BrowserTab {
         final long id;
@@ -270,7 +251,7 @@ public class MainActivity extends Activity {
         privateBadge=new TextView(this);privateBadge.setText("  PRIVATE BROWSING  ·  session data is not saved  ");privateBadge.setTextSize(11);privateBadge.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(privateBadge,new LinearLayout.LayoutParams(-1,dp(26)));
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);root.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
-        browserSurface=new FrameLayout(this);geckoView=new GeckoView(this);browserSurface.addView(geckoView,new FrameLayout.LayoutParams(-1,-1));startPageView=new ScrollView(this);startPageView.setFillViewport(true);startPageView.setClipToPadding(false);startPageView.setVerticalScrollBarEnabled(false);startPageRoot=new LinearLayout(this);startPageRoot.setOrientation(LinearLayout.VERTICAL);startPageRoot.setPadding(dp(20),dp(20),dp(20),dp(24));startPageView.addView(startPageRoot);browserSurface.addView(startPageView,new FrameLayout.LayoutParams(-1,-1));fullscreenLayer=new FrameLayout(this);fullscreenLayer.setVisibility(View.GONE);browserSurface.addView(fullscreenLayer,new FrameLayout.LayoutParams(-1,-1));buildFullscreenControls();root.addView(browserSurface,new LinearLayout.LayoutParams(-1,0,1));renderStartPage();
+        browserSurface=new FrameLayout(this);geckoView=new GeckoView(this);browserSurface.addView(geckoView,new FrameLayout.LayoutParams(-1,-1));startPageView=new ScrollView(this);startPageView.setFillViewport(true);startPageView.setClipToPadding(false);startPageView.setVerticalScrollBarEnabled(false);startPageRoot=new LinearLayout(this);startPageRoot.setOrientation(LinearLayout.VERTICAL);startPageRoot.setPadding(dp(20),dp(20),dp(20),dp(24));startPageView.addView(startPageRoot);browserSurface.addView(startPageView,new FrameLayout.LayoutParams(-1,-1));root.addView(browserSurface,new LinearLayout.LayoutParams(-1,0,1));renderStartPage();
         bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER);bottom.setPadding(dp(14),dp(2),dp(14),dp(2));
         backAction=actionButton("‹",this::navigateBack);forwardAction=actionButton("›",this::navigateForward);reloadAction=actionButton("↻",this::reloadCurrentPage);
         tabsAction=actionButton("▢ 1",this::showTabs);tabsAction.setTextSize(14);tabsAction.setContentDescription("Open tabs");
@@ -279,52 +260,22 @@ public class MainActivity extends Activity {
         setContentView(root);applyTheme();
     }
 
-    private void buildFullscreenControls(){
-        audioManager=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
-        int max=audioManager==null?15:Math.max(1,audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
-        int current=audioManager==null?7:audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
-        volumeSlider=new VerticalMediaSlider(this,"♪",ACCENTS[themeIndex],Math.round(100f*current/max),value->{if(audioManager!=null){int maxVolume=audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Math.round(maxVolume*value/100f),0);}});
-        volumeSlider.setElevation(dp(8));FrameLayout.LayoutParams volumeLp=new FrameLayout.LayoutParams(dp(64),dp(220),Gravity.RIGHT|Gravity.CENTER_VERTICAL);volumeLp.rightMargin=dp(12);fullscreenLayer.addView(volumeSlider,volumeLp);
-        float initialBrightness=currentWindowBrightness();brightnessSlider=new VerticalMediaSlider(this,"☼",ACCENTS[themeIndex],Math.round(initialBrightness*100f),value->{WindowManager.LayoutParams p=getWindow().getAttributes();p.screenBrightness=value/100f;getWindow().setAttributes(p);});
-        brightnessSlider.setElevation(dp(8));FrameLayout.LayoutParams brightnessLp=new FrameLayout.LayoutParams(dp(64),dp(220),Gravity.LEFT|Gravity.CENTER_VERTICAL);brightnessLp.leftMargin=dp(12);fullscreenLayer.addView(brightnessSlider,brightnessLp);
-    }
-    private float currentWindowBrightness(){float b=getWindow().getAttributes().screenBrightness;if(b>=0f)return Math.max(0f,Math.min(1f,b));try{return Math.max(0f,Math.min(1f,android.provider.Settings.System.getInt(getContentResolver(),android.provider.Settings.System.SCREEN_BRIGHTNESS,140)/255f));}catch(Exception ignored){return 0.55f;}}
     private void enterVideoFullscreen(){
-        if(videoFullscreen||fullscreenLayer==null)return;videoFullscreen=true;previousRequestedOrientation=getRequestedOrientation();previousSystemUiVisibility=getWindow().getDecorView().getSystemUiVisibility();previousWindowBrightness=getWindow().getAttributes().screenBrightness;
+        if(videoFullscreen)return;
+        videoFullscreen=true;
+        previousRequestedOrientation=getRequestedOrientation();
+        previousSystemUiVisibility=getWindow().getDecorView().getSystemUiVisibility();
         if(prefs.getBoolean("video_auto_rotate",true))setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
         top.setVisibility(View.GONE);bottom.setVisibility(View.GONE);privateBadge.setVisibility(View.GONE);progress.setVisibility(View.GONE);
-        attachFullscreenOverlay();fullscreenLayer.setVisibility(View.VISIBLE);fullscreenLayer.setBackgroundColor(Color.TRANSPARENT);fullscreenLayer.setElevation(dp(100));fullscreenLayer.bringToFront();volumeSlider.setVisibility(View.VISIBLE);brightnessSlider.setVisibility(View.VISIBLE);volumeSlider.invalidate();brightnessSlider.setValue(Math.round(currentWindowBrightness()*100f));fullscreenLayer.post(this::resizeFullscreenSliders);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
-    private void attachFullscreenOverlay(){
-        if(fullscreenLayer==null)return;
-        android.view.ViewGroup decor=(android.view.ViewGroup)getWindow().getDecorView();
-        android.view.ViewParent current=fullscreenLayer.getParent();
-        if(current==decor)return;
-        if(current instanceof android.view.ViewGroup)((android.view.ViewGroup)current).removeView(fullscreenLayer);
-        decor.addView(fullscreenLayer,new FrameLayout.LayoutParams(-1,-1));
-    }
-    private void detachFullscreenOverlay(){
-        if(fullscreenLayer==null||browserSurface==null)return;
-        android.view.ViewParent current=fullscreenLayer.getParent();
-        if(current==browserSurface)return;
-        if(current instanceof android.view.ViewGroup)((android.view.ViewGroup)current).removeView(fullscreenLayer);
-        browserSurface.addView(fullscreenLayer,new FrameLayout.LayoutParams(-1,-1));
-        fullscreenLayer.setElevation(0f);
-    }
-    private void resizeFullscreenSliders(){
-        if(!videoFullscreen||fullscreenLayer==null||volumeSlider==null||brightnessSlider==null)return;
-        int available=fullscreenLayer.getHeight();
-        if(available<=0)return;
-        int h=Math.max(dp(220),Math.min(available-dp(48),dp(500)));
-        android.view.ViewGroup.LayoutParams volume=volumeSlider.getLayoutParams(),brightness=brightnessSlider.getLayoutParams();
-        if(volume!=null){volume.height=h;volumeSlider.setLayoutParams(volume);}
-        if(brightness!=null){brightness.height=h;brightnessSlider.setLayoutParams(brightness);}
-    }
     private void exitVideoFullscreen(boolean notifyPage){
-        if(!videoFullscreen)return;videoFullscreen=false;if(notifyPage&&session!=null)try{session.exitFullScreen();}catch(Exception ignored){}
-        if(fullscreenLayer!=null){fullscreenLayer.setVisibility(View.GONE);detachFullscreenOverlay();}top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);
-        getWindow().getDecorView().setSystemUiVisibility(previousSystemUiVisibility);WindowManager.LayoutParams p=getWindow().getAttributes();p.screenBrightness=previousWindowBrightness;getWindow().setAttributes(p);setRequestedOrientation(previousRequestedOrientation);previousWindowBrightness=-1f;
+        if(!videoFullscreen)return;
+        videoFullscreen=false;
+        if(notifyPage&&session!=null)try{session.exitFullScreen();}catch(Exception ignored){}
+        top.setVisibility(View.VISIBLE);bottom.setVisibility(View.VISIBLE);privateBadge.setVisibility(privateMode?View.VISIBLE:View.GONE);
+        getWindow().getDecorView().setSystemUiVisibility(previousSystemUiVisibility);
+        setRequestedOrientation(previousRequestedOrientation);
     }
 
     private void renderStartPage(){
@@ -1238,7 +1189,6 @@ public class MainActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration configuration){
         super.onConfigurationChanged(configuration);boolean systemDark=(configuration.uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         if(darkMode!=systemDark){darkMode=systemDark;applyTheme();refreshSettingsIfVisible();}
-        if(videoFullscreen&&fullscreenLayer!=null)fullscreenLayer.post(this::resizeFullscreenSliders);
     }
     @Override public void onBackPressed(){if(videoFullscreen){exitVideoFullscreen(true);return;}if(session!=null&&canBack)navigateBack();else super.onBackPressed();}
     @Override public Object onRetainNonConfigurationInstance(){return privateMode?null:currentUrl();}
