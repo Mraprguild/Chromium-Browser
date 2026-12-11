@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
     private long newsFetchedAt;
     private String newsError="";
 
-    private static final class VerticalMediaSlider extends View {
+    private final class VerticalMediaSlider extends View {
         interface Listener { void onProgress(int value); }
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String glyph;
